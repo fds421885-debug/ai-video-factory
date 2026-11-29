@@ -2,6 +2,7 @@ const express = require('express');
 const app = express();
 app.use(express.json());
 
+// هذه هي واجهة المستخدم التي ستعمل على رابط Render الخاص بك
 app.get('/', (req, res) => {
   res.send(`
     <html dir="rtl" lang="ar">
@@ -10,23 +11,27 @@ app.get('/', (req, res) => {
       <textarea id="prompt" rows="4" style="width:100%; padding:10px; border-radius:8px;" placeholder="اكتب فكرة الفيديو هنا..."></textarea>
       <br><br>
       <button onclick="createVideo()" style="padding:12px 24px; background:#2563eb; color:white; border:none; border-radius:8px; cursor:pointer; font-size:16px;">إنشاء الفيديو الآن</button>
-      <p id="status" style="margin-top:20px; color:#4ade80;"></p>
+      <p id="status" style="margin-top:20px; color:#4ade80; line-height:1.6;"></p>
       <script>
         async function createVideo() {
           const prompt = document.getElementById('prompt').value;
           const status = document.getElementById('status');
           status.innerText = '⏳ جاري كتابة الكود بواسطة Gemini وإرساله لمصنع الرندر...';
           
-          const res = await fetch('/generate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt })
-          });
-          const data = await res.json();
-          if (data.success) {
-            status.innerHTML = '✅ تم إرسال المهمة بنجاح!<br><br>تابع التقدم وحمّل الفيديو من تبويب Actions في GitHub:<br><a href="' + data.actionsUrl + '" target="_blank" style="color:#60a5fa;">اضغط هنا لفتح صفحة التحميل</a>';
-          } else {
-            status.innerText = '❌ حدث خطأ: ' + data.error;
+          try {
+            const res = await fetch('/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ prompt })
+            });
+            const data = await res.json();
+            if (data.success) {
+              status.innerHTML = '✅ تم إرسال المهمة بنجاح!<br><br>تابع التقدم وحمّل الفيديو من هنا:<br><a href="' + data.actionsUrl + '" target="_blank" style="color:#60a5fa; font-weight:bold;">اضغط لفتح صفحة التحميل في GitHub</a>';
+            } else {
+              status.innerText = '❌ حدث خطأ: ' + data.error;
+            }
+          } catch (e) {
+            status.innerText = '❌ خطأ في الاتصال: ' + e.message;
           }
         }
       </script>
@@ -39,7 +44,14 @@ app.post('/generate', async (req, res) => {
   try {
     const { prompt } = req.body;
     const jobId = Date.now().toString();
+    const owner = 'fds421885-debug';
+    const repo = 'ai-video-factory';
 
+    if (!process.env.GEMINI_API_KEY || !process.env.GITHUB_TOKEN) {
+      throw new Error('تأكد من إضافة GEMINI_API_KEY و GITHUB_TOKEN في إعدادات Render');
+    }
+
+    // 1. طلب الكود من Gemini
     const geminiUrl = `https://googleapis.com{process.env.GEMINI_API_KEY}`;
     const geminiRes = await fetch(geminiUrl, {
       method: 'POST',
@@ -54,14 +66,44 @@ app.post('/generate', async (req, res) => {
     });
 
     const geminiData = await geminiRes.json();
-    let htmlCode = geminiData.candidates.content.parts.text;
-    htmlCode = htmlCode.replace(/```html|```/g, '').trim();
+    if (!geminiRes.ok) {
+      throw new Error(`خطأ من Gemini: ${geminiData.error?.message || JSON.stringify(geminiData)}`);
+    }
 
+    let htmlCode = geminiData.candidates[0].content.parts[0].text;
+    htmlCode = htmlCode.replace(/```html|```/g, '').trim();
     const htmlBase64 = Buffer.from(htmlCode).toString('base64');
 
-    const owner = 'fds421885-debug'; // ⚠️ ضع اسم حسابك في GitHub هنا
-    const repo = 'ai-video-factory';
+    // 2. رفع ملف scene.html مباشرة إلى المستودع
+    const fileUrl = `https://github.com{owner}/${repo}/contents/scene.html`;
+    let sha = undefined;
+    const checkFile = await fetch(fileUrl, {
+      headers: { 'Authorization': `Bearer ${process.env.GITHUB_TOKEN}` }
+    });
+    if (checkFile.ok) {
+      const fileData = await checkFile.json();
+      sha = fileData.sha;
+    }
 
+    const uploadRes = await fetch(fileUrl, {
+      method: 'PUT',
+      headers: {
+        'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        message: `Update scene ${jobId}`,
+        content: htmlBase64,
+        sha: sha
+      })
+    });
+
+    if (!uploadRes.ok) {
+      const upErr = await uploadRes.json();
+      throw new Error(`خطأ في رفع الملف لـ GitHub: ${upErr.message}`);
+    }
+
+    // 3. تشغيل مصنع الرندر في GitHub Actions
     const ghRes = await fetch(`https://github.com{owner}/${repo}/actions/workflows/render.yml/dispatches`, {
       method: 'POST',
       headers: {
@@ -73,7 +115,6 @@ app.post('/generate', async (req, res) => {
         ref: 'main',
         inputs: {
           job_id: jobId,
-          html_base64: htmlBase64,
           width: '1080',
           height: '1920',
           fps: '30'
@@ -83,7 +124,7 @@ app.post('/generate', async (req, res) => {
 
     if (!ghRes.ok) {
       const errText = await ghRes.text();
-      throw new Error(`GitHub Error: ${errText}`);
+      throw new Error(`خطأ في تشغيل الرندر: ${errText}`);
     }
 
     res.json({
@@ -93,6 +134,7 @@ app.post('/generate', async (req, res) => {
     });
 
   } catch (error) {
+    console.error(error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
