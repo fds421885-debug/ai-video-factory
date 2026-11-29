@@ -1,146 +1,161 @@
 const express = require('express');
+const path = require('path');
+
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '30kb' }));
+app.use(express.static(path.join(__dirname, 'public')));
 
-app.get('/', (req, res) => {
-  res.send(`
-    <html dir="rtl" lang="ar">
-    <body style="font-family: sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; background: #121212; color: white;">
-      <h2>🎬 مصنع الفيديو بالذكاء الاصطناعي</h2>
-      <textarea id="prompt" rows="4" style="width:100%; padding:10px; border-radius:8px;" placeholder="اكتب فكرة الفيديو هنا..."></textarea>
-      <br><br>
-      <button onclick="createVideo()" style="padding:12px 24px; background:#2563eb; color:white; border:none; border-radius:8px; cursor:pointer; font-size:16px;">إنشاء الفيديو الآن</button>
-      <p id="status" style="margin-top:20px; color:#4ade80; line-height:1.6;"></p>
-      <script>
-        async function createVideo() {
-          const prompt = document.getElementById('prompt').value;
-          const status = document.getElementById('status');
-          status.innerText = '⏳ جاري كتابة الكود بواسطة Gemini وإرساله لمصنع الرندر...';
-          
-          try {
-            const res = await fetch('/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ prompt })
-            });
-            const data = await res.json();
-            if (data.success) {
-              status.innerHTML = '✅ تم إرسال المهمة بنجاح!<br><br>تابع التقدم وحمّل الفيديو من هنا:<br><a href="' + data.actionsUrl + '" target="_blank" style="color:#60a5fa; font-weight:bold;">اضغط لفتح صفحة التحميل في GitHub</a>';
-            } else {
-              status.innerText = '❌ حدث خطأ: ' + data.error;
-            }
-          } catch (e) {
-            status.innerText = '❌ خطأ في الاتصال: ' + e.message;
-          }
-        }
-      </script>
-    </body>
-    </html>
-  `);
-});
+const PORT = process.env.PORT || 3000;
+const OWNER = process.env.GITHUB_OWNER;
+const REPO = process.env.GITHUB_REPO;
+const BRANCH = process.env.GITHUB_BRANCH || 'main';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
-app.post('/generate', async (req, res) => {
+function requiredEnv() {
+  const missing = [];
+  if (!process.env.GEMINI_API_KEY) missing.push('GEMINI_API_KEY');
+  if (!process.env.GITHUB_TOKEN) missing.push('GITHUB_TOKEN');
+  if (!OWNER) missing.push('GITHUB_OWNER');
+  if (!REPO) missing.push('GITHUB_REPO');
+  if (missing.length) {
+    throw new Error('إعدادات الخادم الناقصة: ' + missing.join(', '));
+  }
+}
+
+async function readJson(response) {
+  const text = await response.text();
+  let data;
+  try { data = text ? JSON.parse(text) : {}; }
+  catch { data = { message: text || 'استجابة غير مفهومة' }; }
+  if (!response.ok) {
+    const message = data.error?.message || data.message || `HTTP ${response.status}`;
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function generateHtml(prompt) {
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': process.env.GEMINI_API_KEY
+    },
+    body: JSON.stringify({
+      model: GEMINI_MODEL,
+      input: [
+        'أنشئ مشهداً بصرياً قصيراً قابلاً للرندر كفيديو عمودي 1080x1920.',
+        'أعد ملف HTML كاملاً فقط، مع CSS داخل الملف، دون Markdown أو شرح.',
+        'استخدم HTML وCSS قياسيين، واجعل المشهد ذاتي الاكتفاء ولا تعتمد على صور أو ملفات محلية غير موجودة.',
+        'أضف حركة CSS واضحة ومتزامنة ومناسبة للفيديو، واستخدم خط Cairo عند توفر الإنترنت مع بدائل عربية.',
+        'الفكرة: ' + prompt
+      ].join('\\n')
+    })
+  });
+  const data = await readJson(response);
+
+  const parts = [];
+  for (const step of (data.steps || [])) {
+    if (step.type === 'model_output') {
+      for (const item of (step.content || [])) {
+        if (item.type === 'text' && item.text) parts.push(item.text);
+      }
+    }
+  }
+  let html = parts.join('\\n').trim();
+  html = html.replace(/^```(?:html)?\\s*/i, '').replace(/\\s*```$/, '').trim();
+  if (!html || !/<html|<!doctype html/i.test(html)) {
+    throw new Error('Gemini لم يُرجع صفحة HTML صالحة. جرّب وصفاً أوضح.');
+  }
+  return html;
+}
+
+async function uploadScene(html, jobId) {
+  const apiBase = `https://api.github.com/repos/${OWNER}/${REPO}`;
+  const filePath = 'scene.html';
+  const headers = {
+    'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2026-03-10',
+    'Content-Type': 'application/json'
+  };
+
+  const getResponse = await fetch(`${apiBase}/contents/${filePath}?ref=${encodeURIComponent(BRANCH)}`, { headers });
+  let sha;
+  if (getResponse.ok) {
+    const existing = await getResponse.json();
+    sha = existing.sha;
+  } else if (getResponse.status !== 404) {
+    await readJson(getResponse);
+  }
+
+  const payload = {
+    message: `Generate video scene ${jobId}`,
+    content: Buffer.from(html, 'utf8').toString('base64'),
+    branch: BRANCH
+  };
+  if (sha) payload.sha = sha;
+
+  const putResponse = await fetch(`${apiBase}/contents/${filePath}`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(payload)
+  });
+  await readJson(putResponse);
+}
+
+async function dispatchWorkflow(jobId) {
+  const url = `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/render.yml/dispatches`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2026-03-10',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      ref: BRANCH,
+      inputs: { job_id: jobId, width: '1080', height: '1920', fps: '30' }
+    })
+  });
+
+  if (response.status !== 200 && response.status !== 204) {
+    await readJson(response);
+  }
+  let result = {};
+  if (response.status === 200) result = await response.json();
+  return result;
+}
+
+app.post('/api/generate', async (req, res) => {
   try {
-    const { prompt } = req.body;
-    const jobId = Date.now().toString();
-    const owner = 'fds421885-debug';
-    const repo = 'ai-video-factory';
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const githubToken = process.env.GITHUB_TOKEN;
-
-    if (!geminiKey || !githubToken) {
-      throw new Error('تأكد من إضافة GEMINI_API_KEY و GITHUB_TOKEN في إعدادات Render');
+    requiredEnv();
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (prompt.length < 8) {
+      return res.status(400).json({ success: false, error: 'اكتب وصفاً للفيديو لا يقل عن 8 أحرف.' });
+    }
+    if (prompt.length > 2000) {
+      return res.status(400).json({ success: false, error: 'الوصف طويل جداً؛ الحد الأقصى 2000 حرف.' });
     }
 
-    // 1. طلب الكود من Gemini باستخدام ربط النصوص الآمن (+)
-    const geminiUrl = 'https://googleapis.com' + geminiKey;
-    
-    const geminiRes = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: 'اكتب كود HTML و CSS كامل لصفحة بمقاس 1080x1920 تحتوي على أنيميشن CSS Keyframes احترافي يعبر عن: "' + prompt + '". استخدم خط Cairo من Google Fonts، وأرجع كود HTML الصافي فقط بدون أي شرح أو علامات markdown.'
-          }]
-        }]
-      })
-    });
-
-    const geminiData = await geminiRes.json();
-    if (!geminiRes.ok) {
-      throw new Error('خطأ من Gemini: ' + (geminiData.error ? geminiData.error.message : JSON.stringify(geminiData)));
-    }
-
-    let htmlCode = geminiData.candidates[0].content.parts[0].text;
-    htmlCode = htmlCode.replace(/```html|```/g, '').trim();
-    const htmlBase64 = Buffer.from(htmlCode).toString('base64');
-
-    // 2. رفع ملف scene.html مباشرة إلى المستودع
-    const fileUrl = 'https://github.com' + owner + '/' + repo + '/contents/scene.html';
-    let sha = undefined;
-    const checkFile = await fetch(fileUrl, {
-      headers: { 'Authorization': 'Bearer ' + githubToken }
-    });
-    if (checkFile.ok) {
-      const fileData = await checkFile.json();
-      sha = fileData.sha;
-    }
-
-    const uploadRes = await fetch(fileUrl, {
-      method: 'PUT',
-      headers: {
-        'Authorization': 'Bearer ' + githubToken,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        message: 'Update scene ' + jobId,
-        content: htmlBase64,
-        sha: sha
-      })
-    });
-
-    if (!uploadRes.ok) {
-      const upErr = await uploadRes.json();
-      throw new Error('خطأ في رفع الملف لـ GitHub: ' + upErr.message);
-    }
-
-    // 3. تشغيل مصنع الرندر في GitHub Actions
-    const dispatchUrl = 'https://github.com' + owner + '/' + repo + '/actions/workflows/render.yml/dispatches';
-    const ghRes = await fetch(dispatchUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + githubToken,
-        'Accept': 'application/vnd.github.v3+json',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        ref: 'main',
-        inputs: {
-          job_id: jobId,
-          width: '1080',
-          height: '1920',
-          fps: '30'
-        }
-      })
-    });
-
-    if (!ghRes.ok) {
-      const errText = await ghRes.text();
-      throw new Error('خطأ في تشغيل الرندر: ' + errText);
-    }
+    const jobId = `${Date.now()}`;
+    const html = await generateHtml(prompt);
+    await uploadScene(html, jobId);
+    const run = await dispatchWorkflow(jobId);
 
     res.json({
       success: true,
-      jobId: jobId,
-      actionsUrl: 'https://github.com/' + owner + '/' + repo + '/actions'
+      jobId,
+      actionsUrl: run.html_url || `https://github.com/${OWNER}/${REPO}/actions`
     });
-
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ success: false, error: error.message });
+    console.error('Generate error:', error.message);
+    res.status(500).json({ success: false, error: error.message || 'حدث خطأ غير معروف.' });
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Server running on port', PORT));
+app.get('/health', (_req, res) => res.json({ ok: true }));
+
+app.listen(PORT, () => console.log(`AI Video Factory listening on port ${PORT}`));
