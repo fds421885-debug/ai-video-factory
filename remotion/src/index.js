@@ -6,8 +6,8 @@ const env = {
   useFrame: useCurrentFrame,
   useCfg: useVideoConfig,
   Sequence,
-  Audio: (p) => React.createElement(Audio, { src: staticFile(p.src), volume: p.volume }),
-  Video: (p) => React.createElement(OffthreadVideo, { src: staticFile(p.src), volume: p.volume || 0, muted: !p.volume, style: p.style }),
+  Audio: (p) => { const { fps } = useVideoConfig(); return React.createElement(Audio, { src: staticFile(p.src), volume: p.volume, startFrom: Math.round((p.from || 0) * fps) }); },
+  Video: (p) => { const { fps } = useVideoConfig(); return React.createElement(OffthreadVideo, { src: staticFile(p.src), volume: p.volume || 0, muted: !p.volume, startFrom: Math.round((p.from || 0) * fps), playbackRate: p.rate || 1, style: p.style }); },
   Img: (p) => React.createElement(Img, { src: staticFile(p.src), style: p.style })
 };
 const VideoComp = makeVideo(React, env);

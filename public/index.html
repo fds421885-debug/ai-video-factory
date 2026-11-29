@@ -74,7 +74,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
 <main>
   <section class="card prev">
     <div id="box"><div id="stage"><div id="empty">المعاينة ستظهر هنا<br>اكتب فكرة الفيديو في المحادثة</div></div></div>
-    <div class="bar"><button class="btn sec" id="replay" disabled title="إعادة التشغيل">↻</button><button class="btn" id="render" disabled>🎞️ إنتاج فيديو MP4</button></div>
+    <div class="bar"><button class="btn sec" id="replay" disabled title="إعادة التشغيل">↻</button><button class="btn sec" id="studio" disabled title="تصدير مشروع Remotion Studio">🎛️</button><button class="btn" id="render" disabled>🎞️ إنتاج فيديو MP4</button></div>
   </section>
   <section class="card chat">
     <div id="msgs"></div>
@@ -107,7 +107,7 @@ const icon={image:'🖼️',video:'🎞️',audio:'🎵'};
 function msg(role,text,cls=''){const d=document.createElement('div');d.className='m '+role+' '+cls;d.textContent=text;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
 function working(text){const d=msg('a','');d.innerHTML='<div class="row"><div class="spin"></div><span></span></div><div class="bar2"><i></i></div>';d.querySelector('span').textContent=text;return d}
 function setWork(d,text,pct){d.querySelector('span').textContent=text;if(pct)d.querySelector('i').style.width=pct+'%';$('msgs').scrollTop=1e9}
-function suggestions(){const s=$('sugg');s.innerHTML='';if(st.spec||busy)return;['إعلان لمنتج قهوة فاخرة','فيديو تعريفي عن شركتي بألوان زرقاء','تهنئة بعيد ميلاد مع صورة أرفقها'].forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('inp').value=t;$('inp').focus()};s.appendChild(b)})}
+function suggestions(){const s=$('sugg');s.innerHTML='';if(st.spec||busy)return;(assets.some(a=>a.kind==='video')?['منتج هذه اللقطات مونتاجًا سينمائيًا احترافيًا مع مؤثرات وموسيقى','اختر أفضل اللحظات في فيديو قصير مشوّق مع ترجمة']:['إعلان لمنتج قهوة فاخرة','فيديو تعريفي عن شركتي بألوان زرقاء','تهنئة بعيد ميلاد مع صورة أرفقها']).forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('inp').value=t;$('inp').focus()};s.appendChild(b)})}
 
 /* ---- preview (same templates as the final render) ---- */
 let player=null;
@@ -118,13 +118,18 @@ function startPlayer(host,spec){const R=window.React,e=R.createElement,fps=30;co
   const env={useFrame:()=>R.useContext(FC),useCfg:()=>({fps,width:w,height:hh,durationInFrames:total}),
     Sequence:({from,durationInFrames,children})=>{const f=R.useContext(FC);return f<from||f>=from+durationInFrames?null:e(FC.Provider,{value:f-from},children)},
     Audio:()=>null,Img:p=>e('img',{src:assetUrl(p.src),style:p.style}),
-    Video:p=>{const f=R.useContext(FC),ref=R.useRef();R.useEffect(()=>{const v=ref.current;if(v&&Math.abs(v.currentTime-f/fps)>.25)v.currentTime=f/fps},[f]);return e('video',{ref,src:assetUrl(p.src),muted:true,playsInline:true,preload:'auto',style:p.style})}};
+    Video:p=>{const f=R.useContext(FC),ref=R.useRef();R.useEffect(()=>{const v=ref.current,t=(p.from||0)+f/fps*(p.rate||1);if(v&&Math.abs(v.currentTime-t)>.3)v.currentTime=t},[f]);return e('video',{ref,src:assetUrl(p.src),muted:true,playsInline:true,preload:'auto',style:p.style})}};
   const V=window.makeVideo(R,env),root=ReactDOM.createRoot(host);let frame=0,last=performance.now(),playing=true,shown=-1,raf;
-  const tick=t=>{if(playing){frame+=(t-last)*fps/1000;if(frame>=total)frame=0}last=t;const fl=Math.floor(frame);if(fl!==shown){shown=fl;root.render(e(FC.Provider,{value:fl},e(V,{spec})))}raf=requestAnimationFrame(tick)};
-  raf=requestAnimationFrame(tick);host.onclick=()=>{playing=!playing};
-  return {stop(){cancelAnimationFrame(raf);try{root.unmount()}catch{}}}}
+  const mkA=(src,v)=>{const a=new Audio(src);a.preload='auto';a.volume=Math.min(1,v);return a};
+  const nar=spec.narration&&mkA(assetUrl(spec.narration.src),spec.narration.volume),mus=spec.music&&mkA(assetUrl(spec.music.src),spec.music.volume);
+  const sfx=(spec.sfx||[]).map(x=>({at:x.at,a:mkA('/api/sfx/'+x.kind+'.wav',x.volume)}));let prevT=0;
+  const restartAudio=()=>{if(nar){nar.currentTime=spec.narration.from||0;playing&&nar.play().catch(()=>{})}if(mus){mus.currentTime=0;playing&&mus.play().catch(()=>{})}prevT=0};
+  restartAudio();
+  const tick=t=>{if(playing){frame+=(t-last)*fps/1000;if(frame>=total){frame=0;restartAudio()}const nt=frame/fps;sfx.forEach(x=>{if(prevT<=x.at&&nt>x.at&&nt-x.at<.5){x.a.currentTime=0;x.a.play().catch(()=>{})}});prevT=nt}last=t;const fl=Math.floor(frame);if(fl!==shown){shown=fl;root.render(e(FC.Provider,{value:fl},e(V,{spec})))}raf=requestAnimationFrame(tick)};
+  raf=requestAnimationFrame(tick);host.onclick=()=>{playing=!playing;[nar,mus].forEach(a=>a&&(playing?a.play().catch(()=>{}):a.pause()))};
+  return {stop(){cancelAnimationFrame(raf);[nar,mus,...sfx.map(x=>x.a)].forEach(a=>a&&a.pause());try{root.unmount()}catch{}}}}
 function preview(){const s=$('stage');if(player){player.stop();player=null}s.querySelector('.pv')?.remove();
-  $('empty').style.display=st.spec?'none':'grid';$('render').disabled=!st.spec||busy;$('replay').disabled=!st.spec;
+  $('empty').style.display=st.spec?'none':'grid';$('render').disabled=!st.spec||busy;$('replay').disabled=!st.spec;$('studio').disabled=!st.spec;
   if(!st.spec){fit();return}
   if(!window.makeVideo||!window.React||!window.ReactDOM){addEventListener('scenes-ready',preview,{once:true});return}
   const host=document.createElement('div');host.className='pv';s.appendChild(host);st.spec.format=st.fmt;player=startPlayer(host,st.spec);fit()}
@@ -192,13 +197,15 @@ async function upload(files){for(const f of files){if(f.size>40*1024*1024){msg('
   const b=working('رفع '+f.name+'…');try{const dur=await mediaDuration(f);
     const r=await fetch(`/api/upload?sid=${st.sid}&name=${encodeURIComponent(f.name)}${dur?'&duration='+dur:''}`,{method:'POST',headers:{'x-file-type':f.type||'application/octet-stream','Content-Type':'application/octet-stream'},body:f});
     const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'فشل الرفع');assets.push(d.asset);chips();setWork(b,'تحليل محتوى الملف…');const fr=await makeThumbs(f);if(fr.length)await fetch('/api/thumbs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,name:d.asset.name,frames:fr})}).catch(()=>{});b.remove();
-    msg('a',`تم رفع «${f.name}» ${icon[d.asset.kind]}. أصبح بإمكان الذكاء الاصطناعي رؤيته. اطلب استخدامه، مثلًا: «ضع هذه الصورة في المشهد الأول» أو «استخدم الصوت كخلفية».`)}
+    {msg('a',`تم رفع «${f.name}» ${icon[d.asset.kind]}. `+(d.asset.kind==='video'?'اكتب مثلًا: «منتج هذه اللقطات مونتاجًا سينمائيًا مع مؤثرات وموسيقى». سيشاهدها Gemini فعليًا ويقصّ أفضل اللحظات.':d.asset.kind==='audio'?'إن كان تعليقًا صوتيًا اطلب: «منتج فيديو على هذا التعليق مع ترجمة ولقطات مناسبة»، وإن كان موسيقى اطلب استخدامها كخلفية.':'اطلب استخدامها في الفيديو.'));suggestions()}}
   catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}}}
 function chips(){const c=$('chips');c.innerHTML='';assets.forEach(a=>{const d=document.createElement('div');d.className='chip';
   d.innerHTML=(a.kind==='image'?`<img src="/api/assets/${st.sid}/${a.name}" alt="">`:`<b>${icon[a.kind]}</b>`)+`<span>${esc(a.original.slice(0,18))}</span>`;
   const x=document.createElement('button');x.textContent='✕';x.onclick=async()=>{await fetch(`/api/assets/${st.sid}/${a.name}`,{method:'DELETE'});assets=assets.filter(z=>z!==a);chips()};d.appendChild(x);c.appendChild(d)})}
 
 /* ---- ui ---- */
+$('studio').onclick=async()=>{if(!st.spec)return;const b=working('تجهيز مشروع Remotion Studio…');try{const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,spec:st.spec,format:st.fmt})});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'تعذر التصدير')}
+  const url=URL.createObjectURL(await r.blob());b.remove();const m=msg('a','المشروع جاهز 🎛️ فكّ الضغط على كمبيوتر فيه Node، ثم: cd remotion ← npm install ← npm run studio. ستفتح واجهة Remotion Studio بمشروعك كاملًا.');const a=document.createElement('a');a.className='dl';a.href=url;a.download='remotion-studio-project.zip';a.textContent='⬇️ تحميل المشروع';m.appendChild(document.createElement('br'));m.appendChild(a)}catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}};
 $('send').onclick=send;$('render').onclick=render;$('replay').onclick=preview;
 $('attach').onclick=()=>$('file').click();$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';upload(fs)};
 $('inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&innerWidth>860){e.preventDefault();send()}});

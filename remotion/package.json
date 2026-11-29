@@ -6,5 +6,9 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "remotion": "4.0.352"
+  },
+  "scripts": {
+    "studio": "remotion studio src/index.js --props=props.json",
+    "render": "remotion render src/index.js Main out.mp4 --props=props.json"
   }
 }

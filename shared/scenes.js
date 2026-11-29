@@ -16,7 +16,7 @@ export function makeVideo(React, env) {
   const center = { ...fill, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' };
   const cover = { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', objectFit: 'cover' };
   const rise = (p, px) => ({ opacity: p, transform: `translateY(${(1 - p) * px}px)` });
-  const mediaEl = (m, style, vol) => (m ? h(m.kind === 'video' ? env.Video : env.Img, { src: m.src, style, volume: vol || 0 }) : null);
+  const mediaEl = (m, style, vol, trim) => (m ? h(m.kind === 'video' ? env.Video : env.Img, { src: m.src, style, volume: vol || 0, from: trim?.from || 0, rate: trim?.rate || 1 }) : null);
   const bar = (T, p, u) => h('div', { style: { width: p * 220 * u, height: 10 * u, background: T.accent, borderRadius: 10, margin: `${36 * u}px auto` } });
 
   function Bg({ T, f, W, H }) {
@@ -81,6 +81,10 @@ export function makeVideo(React, env) {
           h('div', { style: { width: pr(f, 14, 20) * 200 * u, height: 10 * u, background: T.accent, borderRadius: 10, margin: `${30 * u}px 0` } }),
           s.text && h('div', { style: { ...rise(pr(f, 18, 18), 30), fontSize: 52 * u, lineHeight: 1.65, opacity: pr(f, 18, 18) * 0.92 } }, s.text)));
     },
+    clip({ s, T, u, f }) {
+      return h('div', { style: fill }, mediaEl(s.media, cover, s.volume, { from: s.from, rate: s.speed }),
+        s.caption && h('div', { style: { position: 'absolute', left: 60 * u, right: 60 * u, bottom: 160 * u, textAlign: 'center', fontSize: 66 * u, fontWeight: 900, textShadow: '0 4px 24px rgba(0,0,0,.8)', ...rise(pr(f, 6, 14), 40) } }, s.caption));
+    },
     outro({ s, T, u, f }) {
       const p = pr(f, 22, 16);
       return h('div', { style: { ...center, padding: 80 * u } },
@@ -90,21 +94,42 @@ export function makeVideo(React, env) {
     }
   };
 
-  function SceneView({ s, d, T, W, H, u }) {
+  const TR = ['fade', 'slide', 'zoom', 'wipe', 'flash'];
+  const GR = { cinematic: 'contrast(1.12) saturate(1.12) brightness(.96)', warm: 'sepia(.2) saturate(1.2) contrast(1.06)', cool: 'hue-rotate(-10deg) saturate(1.08) contrast(1.06)', bw: 'grayscale(1) contrast(1.15)' };
+  function SceneView({ s, d, T, W, H, u, i, grade }) {
     const f = env.useFrame();
-    const op = Math.min(clamp(f / 10), clamp((d - f) / 10));
+    const kind = s.transition || TR[i % TR.length], L = kind === 'cut' ? 1 : 12, p = clamp(f / L), e = 1 - Math.pow(1 - p, 3);
+    const st = { ...fill, opacity: 1 };
+    if (kind === 'fade') st.opacity = p;
+    if (kind === 'slide') { st.transform = `translateX(${(1 - e) * W * 0.6}px)`; st.opacity = Math.min(1, p * 3); }
+    if (kind === 'zoom') { st.transform = `scale(${1.18 - 0.18 * e})`; st.opacity = Math.min(1, p * 2.5); }
+    if (kind === 'wipe') st.clipPath = `inset(0 ${(1 - e) * 100}% 0 0)`;
+    if (s.type !== 'clip') st.opacity = Math.min(st.opacity, clamp((d - f) / 6));
     const C = TPL[s.type] || TPL.title;
-    return h('div', { style: { ...fill, opacity: op } }, C({ s, T, W, H, u, f, d }));
+    return h('div', { style: st },
+      h('div', { style: { ...fill, filter: GR[grade] || 'none' } }, C({ s, T, W, H, u, f, d })),
+      grade === 'cinematic' && h('div', { style: { ...fill, background: 'radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.35))' } }),
+      kind === 'flash' && f < 9 && h('div', { style: { ...fill, background: '#fff', opacity: (1 - f / 9) * 0.85 } }));
+  }
+
+  function CapView({ c, t, fps, u, W, H }) {
+    const p = pr((t - c.from) * fps, 0, 6);
+    return h('div', { style: { position: 'absolute', left: 0, right: 0, bottom: (W > H ? 0.1 : 0.13) * H, display: 'flex', justifyContent: 'center', pointerEvents: 'none' } },
+      h('div', { style: { maxWidth: '88%', textAlign: 'center', fontSize: (W > H ? 58 : 66) * u, fontWeight: 900, lineHeight: 1.45, padding: `${12 * u}px ${34 * u}px`, borderRadius: 26 * u, background: 'rgba(0,0,0,.58)', color: '#fff', textShadow: '0 3px 14px rgba(0,0,0,.7)', opacity: p, transform: `scale(${0.9 + 0.1 * p})` } }, c.text));
   }
 
   function Video({ spec }) {
     const { width: W, height: H, fps } = env.useCfg();
-    const f = env.useFrame(); const u = Math.min(W, H) / 1080; const T = spec.theme;
+    const f = env.useFrame(); const u = Math.min(W, H) / 1080; const T = spec.theme, t = f / fps;
     let from = 0;
     const seqs = spec.scenes.map((s, i) => { const d = Math.max(1, Math.round(s.duration * fps));
-      const el = h(env.Sequence, { key: i, from, durationInFrames: d }, h(SceneView, { s, d, T, W, H, u })); from += d; return el; });
+      const el = h(env.Sequence, { key: i, from, durationInFrames: d }, h(SceneView, { s, d, T, W, H, u, i, grade: spec.grade })); from += d; return el; });
+    const cap = (spec.captions || []).find(c => t >= c.from && t < c.to);
     return h('div', { style: { position: 'relative', width: W, height: H, overflow: 'hidden', direction: 'rtl', fontFamily: FONT, color: T.text, background: T.bg1 } },
-      h(Bg, { T, f, W, H }), seqs, spec.music && h(env.Audio, { src: spec.music.src, volume: spec.music.volume }));
+      h(Bg, { T, f, W, H }), seqs, cap && h(CapView, { c: cap, t, fps, u, W, H }),
+      spec.narration && h(env.Audio, { src: spec.narration.src, volume: spec.narration.volume, from: spec.narration.from }),
+      spec.music && h(env.Audio, { src: spec.music.src, volume: spec.music.volume }),
+      (spec.sfx || []).map((x, i) => h(env.Sequence, { key: 'x' + i, from: Math.round(x.at * fps), durationInFrames: Math.round(2.5 * fps) }, h(env.Audio, { src: `assets/sfx-${x.kind}.wav`, volume: x.volume }))));
   }
   return Video;
 }
