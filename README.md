@@ -49,3 +49,12 @@ After generation, open the Actions run link. When the workflow succeeds, downloa
 The browser now receives a job ID immediately and polls `/api/status/:jobId` every four seconds. The page displays the current stage while Gemini creates the scene, while the scene is uploaded, and while GitHub Actions prepares and renders the video. GitHub step status is read from the Actions API; the page intentionally does not invent a percentage during a long render step.
 
 The workflow run is named `Video <job_id>` so the server can match the correct Actions run and report its real status. The in-memory job tracker resets if the web service restarts; in that case, start a new request. For a production multi-instance deployment, replace the in-memory Map with Redis or a database.
+
+
+## 1.2.0 — Gemini connection diagnostics
+- Gemini requests use the documented `https://generativelanguage.googleapis.com/v1beta/interactions` endpoint and send the API key only in the `x-goog-api-key` header.
+- A request timeout and one retry for transient network failures are enabled.
+- Render logs now include the safe network error code/hostname without printing the API key.
+- The UI receives an actionable Arabic error instead of remaining indefinitely on the Gemini stage.
+
+After replacing the files and deploying, check Render Logs for `[Gemini]`. Never paste the actual API key into logs or chat.
