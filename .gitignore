@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+node_modules/
+video-project/
+renders/
+video-*.mp4
+.DS_Store

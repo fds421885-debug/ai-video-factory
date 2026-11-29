@@ -1,60 +1,57 @@
-# AI Video Factory — fixed
+# AI Video Factory 1.3.0
 
-## 1) Hosting
-Deploy this project as a Node.js web service (not a static-site-only deployment).
-Build command: `npm install`
-Start command: `npm start`
-Node.js: 22 or newer.
+خدمة Node.js تستقبل فكرة الفيديو، تطلب من Gemini إنشاء صفحة HTML متوافقة مع HyperFrames، ترفع المشهد إلى GitHub، ثم تشغّل GitHub Actions لإنتاج MP4.
 
-## 2) Environment variables
-Set the values from `.env.example` in your hosting provider's private environment settings:
-- `GEMINI_API_KEY`: Google AI Studio API key.
-- `GEMINI_MODEL`: defaults to `gemini-3.8-flash`.
-- `GITHUB_TOKEN`: fine-grained token restricted to this repository.
-- `GITHUB_OWNER`: repository owner.
-- `GITHUB_REPO`: repository name.
-- `GITHUB_BRANCH`: defaults to `main`.
+## ما الذي تغير في 1.3.0؟
 
-Never put these values in `public/index.html`, browser JavaScript, or localStorage.
-If an old token was previously entered into the browser or committed to a public repository, revoke it and create a new one.
+- مهلة صريحة لطلب Gemini: 55 ثانية لكل محاولة.
+- 3 محاولات كحد أقصى للأخطاء المؤقتة فقط (مثل 429 و503 و504 ومشاكل الشبكة)، مع انتظار تصاعدي محدود.
+- تحديث حالة المهمة برسالة المحاولة والانتظار؛ لا تبقى واجهة المستخدم عالقة دون تفسير.
+- تخفيض مستوى التفكير إلى `low` لتقليل زمن إنشاء مشهد HTML.
+- رسائل عربية مفهومة لأخطاء المفتاح والصلاحيات والضغط والمهلة.
+- كل مهمة ترفع مشهدها إلى `scenes/<job_id>.html` حتى لا تكتب مهمتان فوق `scene.html` نفسه.
+- المشهد الناتج يفرض عليه جذر HyperFrames بخصائص المدة والأبعاد و`data-no-timeline`، لتفادي انتظار سجل GSAP غير المستخدم.
+- يبدأ GitHub Actions مشروع HyperFrames صحيحًا، يفحصه، ثم يرندر MP4 ويرفعه كـ Artifact.
+- التحقق من حالة GitHub لا يحوّل انقطاع الاستعلام المؤقت إلى فشل للرندر.
 
-## 3) GitHub token permissions
-For the target repository, grant:
+## النشر على Render
+
+1. استبدل ملفات المستودع بهذه الملفات، مع الحفاظ على المسارات.
+2. ادفع التعديلات إلى الفرع المحدد في `GITHUB_BRANCH` (افتراضيًا `main`).
+3. في Render استخدم Build Command: `npm install` و Start Command: `npm start`، وإصدار Node.js 22 أو أحدث.
+4. أضف Environment Variables التالية في إعدادات Render الخاصة، وليس في ملفات الواجهة:
+   - `GEMINI_API_KEY`
+   - `GEMINI_MODEL` (اختياري؛ الافتراضي `gemini-3.8-flash`)
+   - `GITHUB_TOKEN`
+   - `GITHUB_OWNER=fds421885-debug`
+   - `GITHUB_REPO=ai-video-factory`
+   - `GITHUB_BRANCH=main`
+5. أعد نشر خدمة Render بعد رفع الملفات.
+
+## صلاحيات GitHub Token
+
+للمستودع المحدد فقط:
 - Contents: Read and write
 - Actions: Read and write
 
-The server updates `scene.html` and dispatches `.github/workflows/render.yml`.
-The workflow itself only needs read access to repository contents.
+تحتاج واجهة الحالة إلى قراءة Workflow runs وJobs. لا تضع الرمز في المتصفح أو في أي ملف عام.
 
-## 4) Run locally
-Requires Node.js 22+.
-```bash
-npm install
-cp .env.example .env
-# Fill .env with real values; do not commit it.
-npm start
-```
-Open `http://localhost:3000`.
+## سير العمل
 
-## 5) Result
-After generation, open the Actions run link. When the workflow succeeds, download the artifact named `rendered-video-<job_id>` from that run. Artifacts are retained for 7 days.
+1. `POST /api/generate` ينشئ رقم مهمة ويرد فورًا بـ HTTP 202.
+2. الخادم يستدعي Gemini Interactions API مع مهلة 55 ثانية، ويعيد المحاولة بحد أقصى 3 مرات للأخطاء المؤقتة.
+3. بعد نجاح التوليد فقط، يرفع HTML إلى `scenes/<job_id>.html`.
+4. يشغّل `render.yml` باستخدام `workflow_dispatch`.
+5. الواجهة تستعلم من `/api/status/:jobId` كل 4 ثوانٍ، والخادم يقرأ حالة GitHub Actions وخطواته.
+6. بعد النجاح، افتح رابط تشغيل GitHub Actions ثم قسم Artifacts لتنزيل `rendered-video-<job_id>`.
 
-## Troubleshooting
-- `API_KEY_INVALID` / 401: verify the Gemini API key and that it is enabled for Gemini API.
-- 403 from GitHub: check token repository access and Contents/Actions permissions.
-- 404 from GitHub: verify owner, repository, branch, and workflow filename.
-- HyperFrames failure: open the Actions run and inspect the `Check renderer` and `Render video` logs.
+## اختبار الصحة
 
-## Live progress updates (added)
-The browser now receives a job ID immediately and polls `/api/status/:jobId` every four seconds. The page displays the current stage while Gemini creates the scene, while the scene is uploaded, and while GitHub Actions prepares and renders the video. GitHub step status is read from the Actions API; the page intentionally does not invent a percentage during a long render step.
+افتح `/health` على رابط Render. يجب أن يعيد JSON يحتوي `ok: true` واسم النموذج. هذا يفحص أن خادم Node يعمل فقط، وليس أن مفاتيح Gemini وGitHub صالحة.
 
-The workflow run is named `Video <job_id>` so the server can match the correct Actions run and report its real status. The in-memory job tracker resets if the web service restarts; in that case, start a new request. For a production multi-instance deployment, replace the in-memory Map with Redis or a database.
+## ملاحظات مهمة
 
-
-## 1.2.0 — Gemini connection diagnostics
-- Gemini requests use the documented `https://generativelanguage.googleapis.com/v1beta/interactions` endpoint and send the API key only in the `x-goog-api-key` header.
-- A request timeout and one retry for transient network failures are enabled.
-- Render logs now include the safe network error code/hostname without printing the API key.
-- The UI receives an actionable Arabic error instead of remaining indefinitely on the Gemini stage.
-
-After replacing the files and deploying, check Render Logs for `[Gemini]`. Never paste the actual API key into logs or chat.
+- لا يمكنني نشر التعديلات مباشرة إلى حساب Render أو GitHub من هنا؛ يلزم رفع هذه الملفات للمستودع ثم إعادة نشر Render.
+- حالة المهام محفوظة في ذاكرة عملية Node الحالية. إذا أعاد Render تشغيل الخدمة أثناء مهمة جارية، قد تفقد الواجهة معرف المهمة؛ عندها أعد الطلب وتحقق من GitHub Actions للمهمة السابقة.
+- ضغط Gemini المؤقت قد يظل يمنع التوليد بعد المحاولات الثلاث؛ في هذه الحالة تظهر رسالة فشل صريحة بدل الانتظار المفتوح.
+- لا ترسل مفاتيح API أو Tokens في المحادثة أو في سجلات عامة. إذا سبق نشر مفتاح، أبطله وأنشئ بديلًا.

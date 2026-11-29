@@ -35,29 +35,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Install rendering dependencies
+      - name: Install system and HyperFrames dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra
-          npm install -g hyperframes
-
-      - name: Check renderer
-        run: |
-          node --version
-          ffmpeg -version
+          npm install --global hyperframes
+          npx hyperframes browser ensure
           npx hyperframes doctor
 
-      - name: Render video
+      - name: Initialize HyperFrames project
         run: |
-          npx hyperframes render --composition scene.html \
-            --output "video-${{ inputs.job_id }}.mp4" \
-            --fps "${{ inputs.fps }}" \
-            --quality standard
+          npx hyperframes init video-project --non-interactive
+          cp "scenes/${{ inputs.job_id }}.html" video-project/index.html
+
+      - name: Check composition
+        working-directory: video-project
+        run: |
+          npx hyperframes lint
+          npx hyperframes check
+
+      - name: Render video
+        working-directory: video-project
+        run: |
+          npx hyperframes render --output "../video-${{ inputs.job_id }}.mp4" \
+            --fps "${{ inputs.fps }}" --quality standard
 
       - name: Upload finished video
         uses: actions/upload-artifact@v4

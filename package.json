@@ -1,15 +1,9 @@
 {
   "name": "ai-video-factory",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
-  "description": "Secure Gemini-to-HyperFrames video generation service",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "engines": {
-    "node": ">=22"
-  },
-  "dependencies": {
-    "express": "^4.21.2"
-  }
+  "description": "Gemini-to-HyperFrames video generation service with bounded retries and live job status",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22" },
+  "dependencies": { "express": "^4.21.2" }
 }
