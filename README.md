@@ -21,7 +21,7 @@
 3. في Render استخدم Build Command: `npm install` و Start Command: `npm start`، وإصدار Node.js 22 أو أحدث.
 4. أضف Environment Variables التالية في إعدادات Render الخاصة، وليس في ملفات الواجهة:
    - `GEMINI_API_KEY`
-   - `GEMINI_MODEL` (اختياري؛ الافتراضي `gemini-3.8-flash`)
+   - `GEMINI_MODEL` (اختياري؛ الافتراضي `gemini-3.6-flash`)
    - `GITHUB_TOKEN`
    - `GITHUB_OWNER=fds421885-debug`
    - `GITHUB_REPO=ai-video-factory`

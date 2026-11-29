@@ -33,6 +33,7 @@
  <div id="links"></div>
  <p class="small">تحديث الحالة تلقائي كل 4 ثوانٍ. إذا استغرقت مرحلة الرندر وقتاً، فهذا لا يعني أنها متوقفة؛ سنعرض الخطوة الحالية وحالة GitHub.</p>
 </section>
+<p class="hint"><a href="/api/diagnose" target="_blank">🔍 فحص الإعدادات (Gemini / GitHub)</a></p>
 <p class="hint">لا تضع مفاتيح API في هذه الصفحة؛ تحفظ المفاتيح في إعدادات الخادم فقط.</p>
 </section></main>
 <script>
@@ -51,9 +52,9 @@ function showState(data){lastStage=data.stage==='gemini_retry'?'gemini':(data.st
  if(data.stage==='completed'){button.disabled=false;button.textContent='إنشاء فيديو آخر';stopPolling();}
 }
 function stopPolling(){if(pollTimer)clearInterval(pollTimer);if(clockTimer)clearInterval(clockTimer);pollTimer=null;clockTimer=null;}
-async function poll(){if(!currentJob)return;try{const r=await fetch(`/api/status/${encodeURIComponent(currentJob)}`,{cache:'no-store'});const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);showState(data);if(data.terminal)stopPolling();}catch(e){document.getElementById('message').textContent='الاتصال بالخادم متقطع مؤقتاً؛ سنعاود التحقق تلقائياً. '+e.message;}}
+async function poll(){if(!currentJob)return;try{const r=await fetch(`/api/status/${encodeURIComponent(currentJob)}`,{cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);showState(data);if(data.terminal)stopPolling();}catch(e){if(/لم نعثر|HTTP 404/.test(e.message)){errorBox.textContent=e.message;showState({stage:'failed',message:e.message,error:e.message});return;}document.getElementById('message').textContent='الاتصال بالخادم متقطع مؤقتاً؛ سنعاود التحقق تلقائياً. '+e.message;}}
 button.addEventListener('click',async()=>{const prompt=promptBox.value.trim();errorBox.textContent='';if(prompt.length<8){errorBox.textContent='اكتب وصفاً أوضح للفيديو (8 أحرف على الأقل).';return;}stopPolling();button.disabled=true;button.textContent='⏳ جارٍ بدء المهمة…';progress.classList.add('show');startedAt=Date.now();currentJob=null;lastStage='starting';document.getElementById('message').textContent='تم استلام طلبك. جارٍ الاتصال بخدمة الذكاء الاصطناعي…';document.getElementById('elapsed').textContent=elapsedText();document.getElementById('links').replaceChildren();
- try{const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);currentJob=data.jobId;button.textContent='⏳ الفيديو قيد الإنشاء…';showState({stage:'gemini',message:'استلمنا طلبك. يجري إرسال الطلب إلى Gemini، وسنعرض أي إعادة محاولة أو خطأ بدل الانتظار الصامت…'});pollTimer=setInterval(poll,4000);clockTimer=setInterval(()=>document.getElementById('elapsed').textContent=elapsedText(),1000);poll();}
+ try{const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt}),signal:AbortSignal.timeout(60000)});const raw=await r.text();let data;try{data=JSON.parse(raw)}catch{throw new Error('الخادم لم يرد بشكل صحيح (HTTP '+r.status+'). قد يكون نائماً أو متوقفاً في Render؛ انتظر دقيقة وأعد المحاولة.')}if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);currentJob=data.jobId;button.textContent='⏳ الفيديو قيد الإنشاء…';showState({stage:'gemini',message:'استلمنا طلبك. يجري إرسال الطلب إلى Gemini، وسنعرض أي إعادة محاولة أو خطأ بدل الانتظار الصامت…'});pollTimer=setInterval(poll,4000);clockTimer=setInterval(()=>document.getElementById('elapsed').textContent=elapsedText(),1000);poll();}
  catch(e){errorBox.textContent='تعذّر بدء المهمة: '+e.message;button.disabled=false;button.textContent='إعادة المحاولة';}}
 );
 </script></body></html>

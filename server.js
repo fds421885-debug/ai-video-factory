@@ -3,13 +3,16 @@ const path = require('path');
 
 const app = express();
 app.use(express.json({ limit: '30kb' }));
-app.use(express.static(path.join(__dirname, 'public'), { etag: true, maxAge: '1h' }));
+app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+app.use(express.static(path.join(__dirname, 'public'), { etag: true, maxAge: 0 }));
 
 const PORT = process.env.PORT || 3000;
 const OWNER = process.env.GITHUB_OWNER;
 const REPO = process.env.GITHUB_REPO;
 const BRANCH = process.env.GITHUB_BRANCH || 'main';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+const MODEL_FALLBACKS = [GEMINI_MODEL, 'gemini-3.6-flash', 'gemini-3.5-flash'].filter((m, i, a) => a.indexOf(m) === i);
+let activeModel = GEMINI_MODEL;
 const GEMINI_TIMEOUT_MS = 55_000;
 const GITHUB_TIMEOUT_MS = 20_000;
 const MAX_GEMINI_ATTEMPTS = 3;
@@ -83,16 +86,22 @@ function retryDelayMs(error, attempt) {
 
 function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
+function collectText(node, parts, depth = 0) {
+  if (!node || depth > 6) return;
+  if (typeof node === 'string') return;
+  if (Array.isArray(node)) { node.forEach(n => collectText(n, parts, depth + 1)); return; }
+  if (node.type === 'thought' || node.type === 'thinking') return; // skip reasoning
+  if (typeof node.text === 'string' && node.text.trim()) parts.push(node.text);
+  if (node.content) collectText(node.content, parts, depth + 1);
+}
+
 function extractInteractionText(data) {
+  if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
   const parts = [];
-  if (typeof data.output_text === 'string') parts.push(data.output_text);
-  for (const step of (data.steps || [])) {
-    if (step.type === 'model_output') {
-      for (const item of (step.content || [])) {
-        if (item.type === 'text' && item.text) parts.push(item.text);
-      }
-    }
-  }
+  // New schema: steps[]; older schema: outputs[]; also tolerate candidates (generateContent shape).
+  collectText(data.steps, parts);
+  if (!parts.length) collectText(data.outputs, parts);
+  if (!parts.length) for (const c of (data.candidates || [])) collectText(c.content?.parts, parts);
   return parts.join('\n').trim();
 }
 
@@ -147,10 +156,11 @@ async function generateHtml(prompt, jobId) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-goog-api-key': process.env.GEMINI_API_KEY
+          'x-goog-api-key': process.env.GEMINI_API_KEY,
+          'Api-Revision': process.env.GEMINI_API_REVISION || '2026-05-20'
         },
         body: JSON.stringify({
-          model: GEMINI_MODEL,
+          model: activeModel,
           input: [
             'أنشئ مشهد فيديو عموديًا مدته 20 ثانية، بدقة 1080×1920 ومعدل 30 إطارًا في الثانية.',
             'أعد مستند HTML كاملًا فقط، ولا تكتب Markdown أو شرحًا خارج الكود.',
@@ -179,6 +189,11 @@ async function generateHtml(prompt, jobId) {
       return html;
     } catch (error) {
       lastError = error;
+      const modelMissing = (error.status === 404 || (error.status === 400 && /model/i.test(String(error.message)))) && /model|not found|not supported/i.test(String(error.message));
+      if (modelMissing) {
+        const next = MODEL_FALLBACKS[MODEL_FALLBACKS.indexOf(activeModel) + 1];
+        if (next) { console.warn(`[Gemini] model ${activeModel} rejected, switching to ${next}`); activeModel = next; attempt--; continue; }
+      }
       console.error(`[Gemini] job=${jobId} attempt=${attempt} duration_ms=${Date.now() - started} status=${error.status || 'network'} name=${error.name || 'Error'} message=${String(error.message || '').slice(0, 240)}`);
       if (!isRetryable(error) || attempt === MAX_GEMINI_ATTEMPTS) break;
       const delay = retryDelayMs(error, attempt);
@@ -343,5 +358,30 @@ app.get('/api/status/:jobId', async (req, res) => {
   }
 });
 
-app.get('/health', (_req, res) => res.json({ ok: true, model: GEMINI_MODEL }));
+app.get('/health', (_req, res) => res.json({ ok: true, model: activeModel }));
+
+// Checks the real keys: open /api/diagnose to see exactly what is broken.
+app.get('/api/diagnose', async (_req, res) => {
+  const out = { env: {}, gemini: null, github: null, workflow: null };
+  out.env = { GEMINI_API_KEY: !!process.env.GEMINI_API_KEY, GITHUB_TOKEN: !!process.env.GITHUB_TOKEN, GITHUB_OWNER: OWNER || null, GITHUB_REPO: REPO || null, GITHUB_BRANCH: BRANCH, model: activeModel };
+  try {
+    const r = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY || '', 'Api-Revision': process.env.GEMINI_API_REVISION || '2026-05-20' },
+      body: JSON.stringify({ model: activeModel, input: 'Reply with the single word: ok', generation_config: { thinking_level: 'low' } })
+    }, GEMINI_TIMEOUT_MS);
+    const data = await readJson(r);
+    out.gemini = { ok: true, text: extractInteractionText(data).slice(0, 40) || '(رد فارغ)', keys: Object.keys(data) };
+  } catch (e) { out.gemini = { ok: false, status: e.status || null, error: String(e.message).slice(0, 300) }; }
+  try {
+    const repo = await githubJson(`https://api.github.com/repos/${OWNER}/${REPO}`);
+    out.github = { ok: true, repo: repo.full_name, canPush: repo.permissions?.push ?? 'unknown' };
+    const wf = await githubJson(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/render.yml`);
+    out.workflow = { ok: true, state: wf.state };
+  } catch (e) {
+    const target = out.github ? 'workflow' : 'github';
+    out[target] = { ok: false, status: e.status || null, error: String(e.message).slice(0, 300) };
+  }
+  res.json(out);
+});
 app.listen(PORT, () => console.log(`AI Video Factory listening on port ${PORT}`));
