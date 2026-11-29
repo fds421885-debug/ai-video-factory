@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مصنع الفيديو بالذكاء الاصطناعي</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;padding:28px 16px;background:#0f172a;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}
+    main{max-width:720px;margin:auto}.card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:22px}
+    h1{font-size:25px;text-align:center}p{color:#cbd5e1;line-height:1.8}
+    textarea{width:100%;min-height:150px;resize:vertical;padding:14px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:white;font:16px Tahoma;line-height:1.8}
+    button{width:100%;margin-top:14px;padding:15px;border:0;border-radius:10px;background:#2563eb;color:white;font-size:17px;font-weight:bold;cursor:pointer}
+    button:disabled{opacity:.6;cursor:wait}#status{margin-top:18px;line-height:1.9;overflow-wrap:anywhere}.error{color:#fca5a5}.success{color:#86efac}a{color:#93c5fd}
+    .hint{font-size:13px;color:#94a3b8}
+  </style>
+</head>
+<body>
+<main>
+  <h1>🎬 مصنع الفيديو بالذكاء الاصطناعي</h1>
+  <section class="card">
+    <p>اكتب فكرة المشهد، وسيحوّلها Gemini إلى صفحة HTML متحركة، ثم يرسلها إلى GitHub Actions لإنتاج الفيديو.</p>
+    <textarea id="prompt" maxlength="2000" placeholder="مثال: مشهد عمودي عن رائد فضاء يكتشف مدينة مستقبلية..."></textarea>
+    <button id="generate">🚀 إنشاء الفيديو</button>
+    <div id="status" role="status" aria-live="polite"></div>
+    <p class="hint">لا تضع مفاتيح API في هذه الصفحة. تحفظ المفاتيح في إعدادات الخادم فقط.</p>
+  </section>
+</main>
+<script>
+const button = document.getElementById('generate');
+const statusBox = document.getElementById('status');
+button.addEventListener('click', async () => {
+  const prompt = document.getElementById('prompt').value.trim();
+  statusBox.className = '';
+  if (prompt.length < 8) {
+    statusBox.textContent = 'اكتب وصفاً أوضح للفيديو (8 أحرف على الأقل).';
+    statusBox.className = 'error';
+    return;
+  }
+  button.disabled = true;
+  button.textContent = '⏳ جارٍ إنشاء المشهد وإرسال مهمة الرندر...';
+  statusBox.textContent = 'قد يستغرق توليد المشهد بعض الوقت.';
+  try {
+    const response = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`);
+    statusBox.className = 'success';
+    statusBox.textContent = 'تم إرسال المهمة. رقمها: ' + data.jobId + ' — ';
+    const link = document.createElement('a');
+    link.href = data.actionsUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'افتح GitHub Actions لمتابعة الرندر';
+    statusBox.appendChild(link);
+  } catch (error) {
+    statusBox.className = 'error';
+    statusBox.textContent = 'تعذّر إنشاء الفيديو: ' + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = '🚀 إنشاء الفيديو';
+  }
+});
+</script>
+</body>
+</html>
