@@ -69,7 +69,7 @@ function isRetryable(e) {
 }
 const retryDelayMs = (e, a) => { const ra = Number(e?.retryAfter); return (Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 15000) : (a === 1 ? 2000 : 5000)) + Math.floor(Math.random() * 700); };
 
-async function callGemini(model, text, timeoutMs, mode = GEMINI_API_MODE) {
+async function callGemini(model, text, timeoutMs, mode = GEMINI_API_MODE, images = []) {
   const key = process.env.GEMINI_API_KEY || '';
   if (mode === 'interactions') {
     return readJson(await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -81,7 +81,7 @@ async function callGemini(model, text, timeoutMs, mode = GEMINI_API_MODE) {
   return readJson(await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: 24000 } })
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }, ...images.flatMap(im => [{ text: `معاينة ${im.label}:` }, { inlineData: { mimeType: 'image/jpeg', data: im.data } }])] }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: 24000 } })
   }, timeoutMs));
 }
 function collectText(n, parts, d = 0) {
@@ -129,31 +129,46 @@ function enforceHyperFramesRoot(input, w, h) {
   return html;
 }
 
-function buildPrompt(session, message, currentHtml, [w, h]) {
+function sessionImages(session) {
+  const out = [];
+  for (const a of session.assets) (a.thumbs || []).forEach((d, i) => out.push({ label: `assets/${a.name}${a.kind === 'video' ? ` (لقطة ${i + 1} من الفيديو)` : ''}`, data: d }));
+  return out.slice(0, 9);
+}
+const pub = a => ({ name: a.name, kind: a.kind, original: a.original, size: a.size, duration: a.duration, hasThumbs: !!a.thumbs?.length });
+
+function buildPrompt(session, message, currentHtml, [w, h], external = false) {
+  const big = Math.round(w * 0.1), mid = Math.round(w * 0.052);
   const L = [
-    `أنت مصمم فيديو محترف. أنشئ مشهد فيديو بدقة ${w}×${h} ومعدل 30 إطارًا في الثانية.`,
-    'أعد مستند HTML كاملًا فقط، دون Markdown أو شرح خارج الكود.',
-    `عنصر الجذر يجب أن يحتوي: id="root" و data-composition-id="main" و data-no-timeline و data-start="0" و data-duration="<مدة بالثواني بين 5 و 90>" و data-width="${w}" و data-height="${h}".`,
-    'استخدم HTML وCSS فقط دون GSAP أو مكتبات. الحركة عبر CSS @keyframes بتكرار محدود مع animation-fill-mode: both؛ ممنوع infinite وDate.now وMath.random والمؤقتات وrequestAnimationFrame. استخدم animation-delay لترتيب المشاهد على امتداد المدة.',
-    'كل العناصر داخل الجذر، أبعاد ثابتة وoverflow:hidden، ألوان متناسقة، نصوص عربية واضحة بخط احتياطي مناسب، دون ملفات خارجية غير مذكورة.'
+    `أنت مخرج ومصمم حركة (Motion Designer) محترف يصنع فيديوهات سوشيال ميديا عالية الجودة. أنشئ فيديو بدقة ${w}×${h} و30 إطارًا/ثانية كمستند HTML واحد.`,
+    `الجذر: عنصر يحمل id="root" و data-composition-id="main" و data-no-timeline و data-start="0" و data-duration="<مدة بالثواني بين 8 و 60>" و data-width="${w}" و data-height="${h}"، وكل المحتوى بداخله بأبعاد ثابتة وoverflow:hidden.`,
+    'التقنية: HTML وCSS فقط. الحركة بـ CSS @keyframes مع animation-fill-mode: both وتكرار محدود (ممنوع infinite وJavaScript وDate.now وMath.random والمؤقتات). ممنوع مكتبات أو ملفات خارجية. استخدم animation-delay لضبط التوقيت بالثواني بدقة.',
+    'قواعد الجودة (إلزامية):',
+    `1) خطة زمنية: قسّم الفيديو إلى 3–6 مشاهد بتوقيت صريح (مثال: مشهد 1 من 0 إلى 4 ث). كل مشهد يدخل ويخرج بانتقال سلس (fade/slide/scale) ولا تترك أي لحظة جامدة أو فارغة.`,
+    `2) الحجم: العنوان الرئيسي لا يقل عن ${big}px وسميك، والنص الثانوي لا يقل عن ${mid}px. يجب أن يشغل المحتوى 65–85% من الإطار مع هوامش آمنة ${Math.round(w * 0.07)}px. ممنوع العناصر الصغيرة المتناثرة وسط مساحة فارغة.`,
+    '3) التباين والألوان: لوحة من 3 ألوان + لون تمييز لافت. نص فاتح ناصع على خلفية داكنة غنية (تدرجات) أو العكس، وتباين قوي. ممنوع الخلفية السوداء المعتمة المسطحة.',
+    '4) الحركة المستمرة: خلفية حية طوال المدة (تدرج متحرك ببطء، أشكال هندسية أو جسيمات تطفو، توهج)، وكل عنصر يدخل بحركة (translate + scale + opacity، مع تتابع stagger). استخدم easing مثل cubic-bezier(.2,.8,.2,1).',
+    '5) الخطوط: font-family: "Noto Kufi Arabic","Noto Sans Arabic",Tahoma,sans-serif وبعضها font-weight 800 للعناوين. النص العربي واضح، قصير، وبلا تشكيل زائد.',
+    '6) المحتوى: عبارات قوية ومختصرة (3–7 كلمات للعنوان)، وفي النهاية مشهد ختامي بدعوة لاتخاذ إجراء. تجنّب الأيقونات الصغيرة والبطاقات الباهتة.'
   ];
   if (session.assets.length) {
-    L.push('الملفات المرفوعة من المستخدم (استخدمها بالمسار النسبي بالضبط، ولا تخترع ملفات أخرى):');
-    for (const a of session.assets) L.push(`- assets/${a.name} | النوع: ${{ image: 'صورة', video: 'فيديو', audio: 'صوت' }[a.kind]} | الاسم الأصلي: ${a.original}${a.duration ? ` | المدة: ${a.duration.toFixed(1)} ثانية` : ''}`);
-    L.push('قواعد الوسائط: الصورة <img src="assets/..."> بحجم مناسب (object-fit). الفيديو <video class="clip" src="assets/..." muted playsinline data-start="<ثانية>" data-duration="<مدة>" data-track-index="1"></video>. الصوت <audio src="assets/..." data-start="<ثانية>" data-duration="<مدة>" data-track-index="2" data-volume="1"></audio>. لإبقاء صوت فيديو أضف عنصر audio منفصلًا بنفس المصدر. اجعل مدة الفيديو الكلية data-duration تتسع لأطول مقطع صوتي/فيديو مستخدم. استخدم كل ملف مرفوع ما لم يطلب المستخدم غير ذلك.');
+    L.push('الملفات المرفوعة من المستخدم (استخدمها بالمسار النسبي بالضبط ولا تخترع غيرها، وبحجم كبير وبارز):');
+    for (const a of session.assets) L.push(`- assets/${a.name} | ${{ image: 'صورة', video: 'فيديو', audio: 'صوت' }[a.kind]} | الاسم الأصلي: ${a.original}${a.duration ? ` | المدة: ${a.duration.toFixed(1)} ث` : ''}`);
+    L.push('قواعد الوسائط: الصورة <img src="assets/..."> بحجم كبير مع تحريك بطيء (zoom/pan) بأسلوب Ken Burns. الفيديو <video class="clip" src="assets/..." muted playsinline data-start="<ث>" data-duration="<مدة>" data-track-index="1"></video> بملء الإطار أو بإطار مصمم. الصوت <audio src="assets/..." data-start="<ث>" data-duration="<مدة>" data-track-index="2" data-volume="1"></audio>. لإبقاء صوت الفيديو أضف audio منفصلًا بنفس المصدر. اجعل data-duration الكلي يتسع لأطول وسيط. استخدم كل ملف مرفوع ما لم يُطلب غير ذلك.' + (external ? '' : ' صور معاينة للملفات مرفقة بهذه الرسالة؛ انظر إلى محتواها وصمّم المشاهد حولها (ألوان تتناسق معها، وضع النص بعيدًا عن وجوه وعناصر مهمة).'));
   }
-  if (currentHtml) L.push('المشهد الحالي (عدّله حسب طلب المستخدم مع الحفاظ على باقي التصميم، وأعد المستند كاملًا):', currentHtml.slice(0, 120000), 'طلب التعديل: ' + message);
+  if (currentHtml) L.push('المشهد الحالي (عدّله حسب الطلب مع الحفاظ على بقية التصميم، وأعد المستند كاملًا):', currentHtml.slice(0, 120000), 'طلب التعديل: ' + message);
   else L.push('فكرة الفيديو: ' + message);
+  if (external) L.push('أعد الكود النهائي كاملًا داخل كتلة واحدة ```html بلا أي شرح قبلها أو بعدها.');
+  else L.push('أعد مستند HTML كاملًا فقط، دون Markdown أو شرح.');
   return L.join('\n');
 }
 
-async function generateHtml(prompt, jobId, fmt) {
+async function generateHtml(prompt, jobId, fmt, images = []) {
   let lastError;
   for (let attempt = 1; attempt <= MAX_GEMINI_ATTEMPTS; attempt++) {
     setJob(jobId, { stage: attempt === 1 ? 'gemini' : 'gemini_retry', attempt, message: attempt === 1 ? 'جارٍ تصميم المشهد…' : `إعادة المحاولة ${attempt}/${MAX_GEMINI_ATTEMPTS}…`, terminal: false });
     const t0 = Date.now();
     try {
-      const data = await callGemini(activeModel, prompt, GEMINI_TIMEOUT_MS);
+      const data = await callGemini(activeModel, prompt, GEMINI_TIMEOUT_MS, undefined, images);
       if (data.status && !['completed', 'COMPLETED'].includes(data.status)) throw Object.assign(new Error('Gemini status: ' + data.status), { status: data.status === 'failed' ? 503 : undefined });
       const text = extractInteractionText(data);
       if (!text) throw new Error('Gemini returned an empty response.');
@@ -193,7 +208,7 @@ async function dispatchWorkflow(jobId, [w, h]) {
 
 async function runScene(jobId, session, message, html, fmt) {
   try {
-    const out = await generateHtml(buildPrompt(session, message, html, fmt), jobId, fmt);
+    const out = await generateHtml(buildPrompt(session, message, html, fmt), jobId, fmt, sessionImages(session));
     setJob(jobId, { stage: 'scene_ready', message: html ? 'تم تعديل المشهد.' : 'المشهد جاهز.', html: out, terminal: true });
   } catch (e) { setJob(jobId, { stage: 'failed', message: e.message, error: e.message, terminal: true }); }
 }
@@ -241,7 +256,7 @@ async function getWorkflowProgress(job) {
 }
 
 /* ---------- routes ---------- */
-app.get('/api/session/:sid', (req, res) => { try { res.json({ success: true, assets: getSession(cleanSid(req.params.sid)).assets }); } catch (e) { fail(res, e); } });
+app.get('/api/session/:sid', (req, res) => { try { res.json({ success: true, assets: getSession(cleanSid(req.params.sid)).assets.map(pub) }); } catch (e) { fail(res, e); } });
 
 app.post('/api/upload', express.raw({ type: () => true, limit: MAX_UPLOAD }), async (req, res) => {
   try {
@@ -259,7 +274,7 @@ app.post('/api/upload', express.raw({ type: () => true, limit: MAX_UPLOAD }), as
     const duration = Number(req.query.duration) > 0 ? Number(req.query.duration) : null;
     const asset = { name, kind, original, size: req.body.length, duration };
     s.assets.push(asset); saveMeta(s);
-    res.json({ success: true, asset });
+    res.json({ success: true, asset: pub(asset) });
   } catch (e) { fail(res, e.type === 'entity.too.large' ? Object.assign(e, { code: 413, message: 'الملف أكبر من 40 ميغابايت.' }) : e); }
 });
 app.delete('/api/assets/:sid/:name', (req, res) => {
@@ -275,6 +290,39 @@ app.get('/api/assets/:sid/:name', (req, res) => {
     if (!s.assets.some(a => a.name === req.params.name)) return res.status(404).end();
     res.sendFile(req.params.name, { root: s.dir });
   } catch { res.status(404).end(); }
+});
+
+app.post('/api/thumbs', (req, res) => {
+  try {
+    const s = getSession(cleanSid(req.body?.sessionId)); const a = s.assets.find(x => x.name === req.body?.name);
+    if (!a) throw Object.assign(new Error('الملف غير موجود.'), { code: 404 });
+    const pre = 'data:image/jpeg;base64,';
+    a.thumbs = (Array.isArray(req.body?.frames) ? req.body.frames : []).slice(0, 3).filter(f => typeof f === 'string' && f.startsWith(pre) && f.length < 220000).map(f => f.slice(pre.length));
+    saveMeta(s); res.json({ success: true, count: a.thumbs.length });
+  } catch (e) { fail(res, e); }
+});
+
+// Prompt mode: build a ready-to-paste prompt for any external AI (no Gemini call).
+app.post('/api/prompt', (req, res) => {
+  try {
+    const s = getSession(cleanSid(req.body?.sessionId));
+    const message = String(req.body?.message || '').trim();
+    if (message.length < 2) throw Object.assign(new Error('اكتب رسالة أوضح.'), { code: 400 });
+    const fmt = FORMATS[req.body?.format] || FORMATS['9:16'];
+    const html = typeof req.body?.html === 'string' && req.body.html.includes('data-composition-id') ? req.body.html : '';
+    res.json({ success: true, prompt: buildPrompt(s, message, html, fmt, true) });
+  } catch (e) { fail(res, e); }
+});
+
+// Import HTML pasted from an external AI.
+app.post('/api/import', (req, res) => {
+  try {
+    const fmt = FORMATS[req.body?.format] || FORMATS['9:16'];
+    let raw = String(req.body?.html || '');
+    const m = raw.match(/```(?:html)?\s*([\s\S]*?)```/i); if (m) raw = m[1];
+    if (raw.trim().length < 40 || !/<[a-z][\s\S]*>/i.test(raw)) throw Object.assign(new Error('لم أجد كود HTML في النص الملصوق. انسخ رد الذكاء الاصطناعي كاملًا.'), { code: 400 });
+    res.json({ success: true, html: enforceHyperFramesRoot(raw, fmt[0], fmt[1]) });
+  } catch (e) { fail(res, e); }
 });
 
 app.post('/api/chat', (req, res) => {

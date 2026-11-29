@@ -53,6 +53,12 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
 .comp textarea:focus{border-color:var(--acc)}
 .ib{width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--tx);font-size:19px;cursor:pointer;flex:none}
 .ib.go{background:linear-gradient(135deg,var(--acc),#5b8cff);border:0}.ib:disabled{opacity:.45}
+#mode{display:flex;gap:6px;padding:0 14px 8px}
+#mode button{background:var(--panel);border:1px solid var(--line);color:var(--mut);padding:6px 12px;border-radius:20px;font:600 12px inherit;cursor:pointer}
+#mode button.on{background:#7c5cff26;border-color:var(--acc);color:#fff}
+.pbox{margin-top:10px;background:#0a1020;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:12px;line-height:1.7;max-height:150px;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap;color:#b6c2dc}
+.m textarea{width:100%;min-height:90px;margin-top:8px;background:#0a1020;border:1px solid var(--line);border-radius:12px;color:var(--tx);padding:10px;font:13px/1.6 monospace;direction:ltr}
+.mini{border:0;border-radius:10px;padding:8px 13px;font:700 13px inherit;background:var(--acc);color:#fff;cursor:pointer;margin-top:8px;margin-inline-end:6px}.mini.g{background:var(--panel);border:1px solid var(--line)}
 @media(max-width:860px){body{height:auto;min-height:100%}main{grid-template-columns:1fr;padding:10px;gap:10px}.chat{min-height:62vh}#msgs{max-height:none}header .seg button{padding:6px 8px}header small{display:none}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
@@ -74,6 +80,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
     <div id="msgs"></div>
     <div class="sugg" id="sugg"></div>
     <div id="chips"></div>
+    <div id="mode"><button data-m="gen" class="on">⚡ إنتاج مباشر</button><button data-m="prompt">📋 وضع البرومبت</button><button data-m="paste">📥 لصق رد AI</button></div>
     <div class="comp">
       <input type="file" id="file" accept="image/*,audio/*,video/*" multiple hidden>
       <button class="ib" id="attach" title="إرفاق صور أو صوت أو فيديو">📎</button>
@@ -88,7 +95,7 @@ const FM={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080]};
 const KEY='avf.v2';
 let st=JSON.parse(localStorage.getItem(KEY)||'null')||{};
 if(!st.sid){st.sid=(crypto.randomUUID?crypto.randomUUID():'s'+Date.now()+Math.random().toString(16).slice(2));st.fmt='9:16';st.html='';}
-let assets=[],busy=false,timers=[];
+let assets=[],busy=false,timers=[],mode='gen';
 const save=()=>localStorage.setItem(KEY,JSON.stringify({sid:st.sid,fmt:st.fmt,html:st.html}));
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const icon={image:'🖼️',video:'🎞️',audio:'🎵'};
@@ -119,11 +126,32 @@ function lock(v){busy=v;$('send').disabled=v;$('attach').disabled=v;$('render').
 
 /* ---- send ---- */
 async function send(){const text=$('inp').value.trim();if(busy)return;if(text.length<2)return;
+  if(mode==='paste'){importHtml(text);$('inp').value='';return}
+  if(mode==='prompt'){return makePrompt(text)}
   msg('u',text);$('inp').value='';$('inp').style.height='';lock(true);const b=working(st.html?'جارٍ تعديل المشهد…':'جارٍ تصميم المشهد…');
   try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,html:st.html,format:st.fmt})});
     const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||`الخادم لم يرد بشكل صحيح (HTTP ${r.status}). قد يكون نائمًا؛ انتظر دقيقة وأعد المحاولة.`);
     track(d.jobId,b,j=>{b.remove();if(j.stage==='scene_ready'){st.html=j.html;save();preview();msg('a',j.message+' يمكنك طلب أي تعديل (ألوان، نص، ترتيب، مدة…) أو إرفاق ملفات، ثم اضغط «إنتاج فيديو MP4» عند الرضا.')}else msg('a','⚠️ '+(j.error||j.message),'err');lock(false)})
   }catch(e){b.remove();msg('a','⚠️ '+e.message,'err');lock(false)}}
+
+/* ---- prompt mode ---- */
+async function makePrompt(text){msg('u',text);$('inp').value='';$('inp').style.height='';
+  try{const r=await fetch('/api/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,html:st.html,format:st.fmt})});
+    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر تجهيز البرومبت.');
+    const m=msg('a','جهّزت لك البرومبت. انسخه والصقه في أقوى ذكاء اصطناعي عندك (Claude أو ChatGPT أو Gemini Pro)، ثم انسخ رده كاملًا واضغط «📥 لصق رد AI» لأكمل المعاينة والرندر.'+(assets.length?'\nملاحظة: أرفق ملفاتك (الصور واللقطات) في ذلك الذكاء الاصطناعي أيضًا ليراها.':''));
+    const box=document.createElement('div');box.className='pbox';box.textContent=d.prompt;m.appendChild(box);
+    const c=document.createElement('button');c.className='mini';c.textContent='📋 نسخ البرومبت';c.onclick=async()=>{try{await navigator.clipboard.writeText(d.prompt)}catch{const t=document.createElement('textarea');t.value=d.prompt;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}c.textContent='✓ تم النسخ'};m.appendChild(c);
+    const g=document.createElement('button');g.className='mini g';g.textContent='📥 لصق الرد';g.onclick=()=>setMode('paste');m.appendChild(g);$('msgs').scrollTop=1e9;
+  }catch(e){msg('a','⚠️ '+e.message,'err')}}
+async function importHtml(text){const b=working('جارٍ قراءة الكود وتجهيز المشهد…');
+  try{const r=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({html:text,format:st.fmt})});
+    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر قراءة الكود.');
+    st.html=d.html;save();preview();b.remove();msg('a','تم تطبيق الكود ✅ شاهد المعاينة. للتعديل اكتب طلبك هنا (إنتاج مباشر) أو ولّد برومبت تعديل، وعند الرضا اضغط «إنتاج فيديو MP4».');setMode('gen');
+  }catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}}
+function setMode(m){mode=m;document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x.dataset.m===m));
+  $('inp').placeholder={gen:'اكتب فكرة الفيديو أو طلب التعديل…',prompt:'اكتب فكرتك وسأجهّز لك برومبت قوي لتنسخه…',paste:'الصق هنا رد الذكاء الاصطناعي (كود HTML) ثم اضغط إرسال…'}[m];
+  $('inp').maxLength=m==='paste'?200000:2000;$('inp').focus()}
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 
 /* ---- render ---- */
 async function render(){if(busy||!st.html)return;lock(true);const b=working('بدء إنتاج الفيديو…');
@@ -133,13 +161,23 @@ async function render(){if(busy||!st.html)return;lock(true);const b=working('ب�
       else{const m=msg('a','⚠️ '+(j.error||j.message),'err');if(j.actionsUrl){m.appendChild(document.createElement('br'));const l=document.createElement('a');l.className='lk';l.target='_blank';l.rel='noopener';l.href=j.actionsUrl;l.textContent='افتح سجل GitHub لمعرفة السبب';m.appendChild(l)}}lock(false)})
   }catch(e){b.remove();msg('a','⚠️ '+e.message,'err');lock(false)}}
 
+/* ---- thumbnails so the AI can see media ---- */
+function toJpg(src,w,h){const c=document.createElement('canvas');const k=Math.min(1,512/Math.max(w,h));c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.72)}
+function makeThumbs(f){return new Promise(res=>{const url=URL.createObjectURL(f);const done=v=>{URL.revokeObjectURL(url);res(v)};
+  if(f.type.startsWith('image/')){const i=new Image();i.onload=()=>{try{done([toJpg(i,i.naturalWidth,i.naturalHeight)])}catch{done([])}};i.onerror=()=>done([]);i.src=url;return}
+  if(f.type.startsWith('video/')){const v=document.createElement('video');v.muted=true;v.preload='auto';v.playsInline=true;const out=[];let idx=0,ts=[];
+    v.onloadedmetadata=()=>{const d=v.duration||1;ts=[.1,.5,.9].map(x=>Math.min(d-.05,d*x));v.currentTime=ts[0]};
+    v.onseeked=()=>{try{out.push(toJpg(v,v.videoWidth,v.videoHeight))}catch{}idx++;if(idx<ts.length)v.currentTime=ts[idx];else done(out)};
+    v.onerror=()=>done(out);setTimeout(()=>done(out),12000);v.src=url;return}
+  done([])})}
+
 /* ---- uploads ---- */
 function mediaDuration(f){return new Promise(res=>{if(!/^(audio|video)\//.test(f.type))return res(null);const el=document.createElement(f.type.startsWith('audio')?'audio':'video');el.preload='metadata';el.onloadedmetadata=()=>{res(isFinite(el.duration)?el.duration:null);URL.revokeObjectURL(el.src)};el.onerror=()=>res(null);el.src=URL.createObjectURL(f)})}
 async function upload(files){for(const f of files){if(f.size>40*1024*1024){msg('a','⚠️ «'+f.name+'» أكبر من 40 ميغابايت. اضغطه أو اختصره ثم أعد الرفع.','err');continue}
   const b=working('رفع '+f.name+'…');try{const dur=await mediaDuration(f);
     const r=await fetch(`/api/upload?sid=${st.sid}&name=${encodeURIComponent(f.name)}${dur?'&duration='+dur:''}`,{method:'POST',headers:{'x-file-type':f.type||'application/octet-stream','Content-Type':'application/octet-stream'},body:f});
-    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'فشل الرفع');assets.push(d.asset);chips();b.remove();
-    msg('a',`تم رفع «${f.name}» ${icon[d.asset.kind]}. اطلب مني استخدامه، مثلًا: «ضع هذه الصورة في المشهد الأول» أو «استخدم الصوت كخلفية».`)}
+    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'فشل الرفع');assets.push(d.asset);chips();setWork(b,'تحليل محتوى الملف…');const fr=await makeThumbs(f);if(fr.length)await fetch('/api/thumbs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,name:d.asset.name,frames:fr})}).catch(()=>{});b.remove();
+    msg('a',`تم رفع «${f.name}» ${icon[d.asset.kind]}. أصبح بإمكان الذكاء الاصطناعي رؤيته. اطلب استخدامه، مثلًا: «ضع هذه الصورة في المشهد الأول» أو «استخدم الصوت كخلفية».`)}
   catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}}}
 function chips(){const c=$('chips');c.innerHTML='';assets.forEach(a=>{const d=document.createElement('div');d.className='chip';
   d.innerHTML=(a.kind==='image'?`<img src="/api/assets/${st.sid}/${a.name}" alt="">`:`<b>${icon[a.kind]}</b>`)+`<span>${esc(a.original.slice(0,18))}</span>`;
