@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  
+  body {
+    background-color: #0d0907;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #fff;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #root {
+    width: 1080px;
+    height: 1920px;
+    position: relative;
+    background: #120c09;
+    overflow: hidden;
+    box-shadow: 0 0 50px rgba(0,0,0,0.8);
+  }
+
+  /* BACKGROUND & AMBIENCE */
+  .bg-gradient {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 50% 40%, #2c1a12 0%, #0d0907 70%);
+    z-index: 1;
+  }
+
+  .steam-container {
+    position: absolute;
+    top: 20%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 400px;
+    height: 600px;
+    z-index: 2;
+    opacity: 0.15;
+    filter: blur(20px);
+  }
+
+  .steam {
+    position: absolute;
+    border-radius: 50%;
+    background: #fff;
+    animation: steamRise 4s ease-out infinite;
+  }
+
+  .steam-1 { width: 150px; height: 150px; left: 50px; animation-delay: 0s; }
+  .steam-2 { width: 200px; height: 200px; left: 150px; animation-delay: 1.5s; }
+
+  @keyframes steamRise {
+    0% { transform: translateY(200px) scale(0.5); opacity: 0; }
+    50% { opacity: 0.6; }
+    100% { transform: translateY(-200px) scale(1.5); opacity: 0; }
+  }
+
+  /* PROGRESS BAR */
+  .progress-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 12px;
+    background: #d4a373;
+    z-index: 100;
+    animation: progress 15s linear forwards;
+  }
+
+  @keyframes progress {
+    0% { width: 0%; }
+    100% { width: 100%; }
+  }
+
+  /* HUD OVERLAY */
+  .hud-border {
+    position: absolute;
+    top: 40px;
+    left: 40px;
+    right: 40px;
+    bottom: 40px;
+    border: 2px solid rgba(212, 163, 115, 0.2);
+    border-radius: 20px;
+    z-index: 90;
+    pointer-events: none;
+  }
+
+  .hud-corner {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    border: 4px solid #d4a373;
+  }
+  .tl { top: -2px; left: -2px; border-right: none; border-bottom: none; }
+  .tr { top: -2px; right: -2px; border-left: none; border-bottom: none; }
+  .bl { bottom: -2px; left: -2px; border-right: none; border-top: none; }
+  .br { bottom: -2px; right: -2px; border-left: none; border-top: none; }
+
+  /* WATERMARK */
+  .watermark {
+    position: absolute;
+    top: 80px;
+    right: 80px;
+    font-size: 24px;
+    font-weight: 700;
+    color: #d4a373;
+    letter-spacing: 2px;
+    z-index: 91;
+    opacity: 0.8;
+  }
+
+  /* SCENE 1: INTRO (0s - 3.5s) */
+  .scene-1 {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    animation: fadeOut 0.5s ease-in 3s forwards;
+    animation-delay: 3s;
+    animation-fill-mode: both;
+  }
+
+  .intro-title {
+    font-size: 80px;
+    font-weight: 900;
+    color: #faedcd;
+    text-align: center;
+    line-height: 1.2;
+    text-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    transform: scale(0.8);
+    opacity: 0;
+    animation: introPop 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) 0.3s forwards;
+  }
+
+  .intro-subtitle {
+    font-size: 36px;
+    color: #d4a373;
+    margin-top: 20px;
+    background: rgba(212, 163, 115, 0.1);
+    padding: 10px 30px;
+    border-radius: 50px;
+    border: 1px solid rgba(212, 163, 115, 0.3);
+    opacity: 0;
+    animation: fadeIn 0.8s ease-out 0.8s forwards;
+  }
+
+  .coffee-bean-icon {
+    width: 120px;
+    height: 120px;
+    background: #4a2c11;
+    border-radius: 50%;
+    margin-bottom: 40px;
+    position: relative;
+    transform: rotate(-30deg) scale(0);
+    animation: beanPop 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) 0.1s forwards;
+    box-shadow: 0 15px 25px rgba(0,0,0,0.5);
+  }
+
+  .coffee-bean-icon::after {
+    content: '';
+    position: absolute;
+    top: 10%;
+    left: 45%;
+    width: 10%;
+    height: 80%;
+    background: #120c09;
+    border-radius: 50%;
+  }
+
+  /* SCENE 2: THE BEAN / RATIO (3.5s - 7s) */
+  .scene-2 {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    z-index: 9;
+    opacity: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    animation: scene2Seq 3.5s linear 3.3s forwards;
+  }
+
+  @keyframes scene2Seq {
+    0% { opacity: 0; transform: scale(1.1); }
+    10% { opacity: 1; transform: scale(1); }
+    90% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: translateY(-50px); }
+  }
+
+  .card-container {
+    width: 800px;
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 30px;
+    padding: 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.4);
+  }
+
+  .step-tag {
+    font-size: 28px;
+    color: #e9edc9;
+    background: #606c38;
+    padding: 8px 24px;
+    border-radius: 20px;
+    margin-bottom: 30px;
+    font-weight: bold;
+  }
+
+  .ratio-title {
+    font-size: 64px;
+    color: #faedcd;
+    margin-bottom: 40px;
+    font-weight: 800;
+  }
+
+  .ratio-display {
+    display: flex;
+    align-items: center;
+    gap: 40px;
+  }
+
+  .ratio-box {
+    text-align: center;
+  }
+
+  .ratio-num {
+    font-size: 90px;
+    font-weight: 900;
+    color: #d4a373;
+    line-height: 1;
+  }
+
+  .ratio-label {
+    font-size: 32px;
+    color: #a3b18a;
+    margin-top: 10px;
+  }
+
+  .ratio-colon {
+    font-size: 80px;
+    color: #faedcd;
+    font-weight: bold;
+  }
+
+  /* SCENE 3: TEMPERATURE / EXTRACTION (7s - 10.5s) */
+  .scene-3 {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    z-index: 8;
+    opacity: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    animation: scene3Seq 3.5s linear 6.8s forwards;
+  }
+
+  @keyframes scene3Seq {
+    0% { opacity: 0; transform: scale(0.9); }
+    10% { opacity: 1; transform: scale(1); }
+    90% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.05); }
+  }
+
+  .temp-gauge {
+    position: relative;
+    width: 360px;
+    height: 360px;
+    border-radius: 50%;
+    background: conic-gradient(#d4a373 0% 75%, #3a2312 75% 100%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 50px;
+    box-shadow: 0 0 50px rgba(212, 163, 115, 0.2);
+  }
+
+  .temp-inner {
+    width: 320px;
+    height: 320px;
+    border-radius: 50%;
+    background: #120c09;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .temp-value {
+    font-size: 96px;
+    font-weight: 900;
+    color: #faedcd;
+  }
+
+  .temp-unit {
+    font-size: 40px;
+    color: #d4a373;
+  }
+
+  .temp-text {
+    font-size: 48px;
+    font-weight: 700;
+    color: #faedcd;
+    text-align: center;
+  }
+
+  /* SCENE 4: TASTING / ART (10.5s - 13.5s) */
+  .scene-4 {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    z-index: 7;
+    opacity: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    animation: scene4Seq 3s linear 10.2s forwards;
+  }
+
+  @keyframes scene4Seq {
+    0% { opacity: 0; transform: scale(0.8); }
+    12% { opacity: 1; transform: scale(1); }
+    88% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.2); }
+  }
+
+  .flavor-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+    width: 800px;
+  }
+
+  .flavor-card {
+    background: rgba(212, 163, 115, 0.1);
+    border: 1px solid rgba(212, 163, 115, 0.3);
+    padding: 40px;
+    border-radius: 20px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .flavor-icon {
+    width: 70px;
+    height: 70px;
+    margin-bottom: 20px;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  /* STYLED CUSTOM VECTOR STICKERS (Matching theme palette) */
+  .icon-cup {
+    width: 50px;
+    height: 40px;
+    background: #d4a373;
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
+    position: relative;
+  }
+  .icon-cup::after {
+    content: '';
+    position: absolute;
+    right: -12px;
+    top: 5px;
+    width: 14px;
+    height: 20px;
+    border: 4px solid #d4a373;
+    border-radius: 0 10px 10px 0;
+  }
+
+  .icon-flower {
+    width: 30px;
+    height: 30px;
+    background: #d4a373;
+    border-radius: 50%;
+    position: relative;
+    box-shadow: 0 0 0 12px rgba(212, 163, 115, 0.3);
+  }
+  .icon-flower::before, .icon-flower::after {
+    content: '';
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: #faedcd;
+    border-radius: 50%;
+    top: 0;
+    left: 0;
+  }
+  .icon-flower::before { transform: rotate(30deg); }
+  .icon-flower::after { transform: rotate(60deg); }
+
+  .icon-choco {
+    width: 50px;
+    height: 50px;
+    background: #4a2c11;
+    border: 3px solid #d4a373;
+    border-radius: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+  }
+  .icon-choco div {
+    background: #d4a373;
+    border-radius: 2px;
+  }
+
+  .icon-sparkle {
+    width: 40px;
+    height: 40px;
+    background: #faedcd;
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  }
+
+  .flavor-title {
+    font-size: 36px;
+    color: #faedcd;
+    font-weight: bold;
+  }
+
+  /* SCENE 5: OUTRO (13.5s - 15s) */
+  .scene-5 {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    z-index: 6;
+    opacity: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    animation: fadeIn 0.5s ease-out 13.3s forwards;
+  }
+
+  /* ALIVE ENDING CUP ANIMATION */
+  .final-cup-container {
+    position: relative;
+    margin-bottom: 50px;
+    animation: floatCup 3s ease-in-out infinite alternate;
+  }
+
+  @keyframes floatCup {
+    0% { transform: translateY(0); }
+    100% { transform: translateY(-15px); }
+  }
+
+  .final-cup {
+    width: 250px;
+    height: 200px;
+    background: #faedcd;
+    border-bottom-left-radius: 100px;
+    border-bottom-right-radius: 100px;
+    position: relative;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+  }
+
+  .final-cup::after {
+    content: '';
+    position: absolute;
+    right: -50px;
+    top: 20px;
+    width: 70px;
+    height: 100px;
+    border: 15px solid #faedcd;
+    border-radius: 0 50px 50px 0;
+  }
+
+  .cup-steam {
+    position: absolute;
+    top: -40px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 20px;
+  }
+
+  .cup-steam-line {
+    width: 8px;
+    height: 40px;
+    background: rgba(250, 237, 205, 0.5);
+    border-radius: 10px;
+    animation: cupSteam 2s ease-in-out infinite alternate;
+  }
+  .cup-steam-line:nth-child(2) { animation-delay: 0.5s; height: 55px; top: -15px; }
+  .cup-steam-line:nth-child(3) { animation-delay: 1s; }
+
+  @keyframes cupSteam {
+    0% { transform: translateY(0) scaleY(1); opacity: 0.3; }
+    100% { transform: translateY(-15px) scaleY(1.2); opacity: 0.8; }
+  }
+
+  .outro-text {
+    font-size: 72px;
+    font-weight: 900;
+    color: #faedcd;
+    text-align: center;
+  }
+
+  .cta-btn {
+    margin-top: 40px;
+    font-size: 36px;
+    background: #d4a373;
+    color: #120c09;
+    padding: 20px 60px;
+    border-radius: 50px;
+    font-weight: 900;
+    box-shadow: 0 10px 30px rgba(212, 163, 115, 0.4);
+    animation: pulseCTA 1.5s ease-in-out infinite alternate;
+  }
+
+  @keyframes pulseCTA {
+    0% { transform: scale(1); box-shadow: 0 10px 30px rgba(212, 163, 115, 0.4); }
+    100% { transform: scale(1.05); box-shadow: 0 15px 40px rgba(212, 163, 115, 0.7); }
+  }
+
+  /* GLOBAL ANIMATIONS */
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes fadeOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+
+  @keyframes introPop {
+    0% { opacity: 0; transform: scale(0.5) translateY(50px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  @keyframes beanPop {
+    0% { transform: rotate(-30deg) scale(0); }
+    100% { transform: rotate(-30deg) scale(1); }
+  }
+
+</style>
+</head>
+<body>
+
+<div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="15" data-width="1080" data-height="1920">
+  
+  <!-- BACKGROUND -->
+  <div class="bg-gradient"></div>
+  
+  <!-- STEAM EFFECT -->
+  <div class="steam-container">
+    <div class="steam steam-1"></div>
+    <div class="steam steam-2"></div>
+  </div>
+
+  <!-- HUD BORDER & WATERMARK -->
+  <div class="hud-border">
+    <div class="hud-corner tl"></div>
+    <div class="hud-corner tr"></div>
+    <div class="hud-corner bl"></div>
+    <div class="hud-corner br"></div>
+  </div>
+  <div class="watermark">COFFEE MASTERCLASS</div>
+
+  <!-- SCENE 1: INTRO -->
+  <div class="scene-1">
+    <div class="coffee-bean-icon"></div>
+    <div class="intro-title">أسرار القهوة<br>المثالية</div>
+    <div class="intro-subtitle">دليل المحترفين في 15 ثانية</div>
+  </div>
+
+  <!-- SCENE 2: RATIO -->
+  <div class="scene-2">
+    <div class="card-container">
+      <div class="step-tag">الخطوة 01</div>
+      <div class="ratio-title">معادلة التحضير الذهبية</div>
+      <div class="ratio-display">
+        <div class="ratio-box">
+          <div class="ratio-num">1</div>
+          <div class="ratio-label">بن (جرام)</div>
+        </div>
+        <div class="ratio-colon">:</div>
+        <div class="ratio-box">
+          <div class="ratio-num">15</div>
+          <div class="ratio-label">ماء (مل)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCENE 3: TEMPERATURE -->
+  <div class="scene-3">
+    <div class="temp-gauge">
+      <div class="temp-inner">
+        <div class="temp-value">92°</div>
+        <div class="temp-unit">Celsius</div>
+      </div>
+    </div>
+    <div class="temp-text">درجة الحرارة المثالية<br>لاستخلاص النكهات</div>
+  </div>
+
+  <!-- SCENE 4: FLAVORS -->
+  <div class="scene-4">
+    <div class="flavor-grid">
+      <div class="flavor-card">
+        <div class="flavor-icon">
+          <div class="icon-cup"></div>
+        </div>
+        <div class="flavor-title">قوام غني</div>
+      </div>
+      <div class="flavor-card">
+        <div class="flavor-icon">
+          <div class="icon-flower"></div>
+        </div>
+        <div class="flavor-title">إيحاءات زهرية</div>
+      </div>
+      <div class="flavor-card">
+        <div class="flavor-icon">
+          <div class="icon-choco"><div></div><div></div><div></div><div></div></div>
+        </div>
+        <div class="flavor-title">لمسة شوكولاتة</div>
+      </div>
+      <div class="flavor-card">
+        <div class="flavor-icon">
+          <div class="icon-sparkle"></div>
+        </div>
+        <div class="flavor-title">حموضة متوازنة</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCENE 5: OUTRO -->
+  <div class="scene-5">
+    <div class="final-cup-container">
+      <div class="cup-steam">
+        <div class="cup-steam-line"></div>
+        <div class="cup-steam-line"></div>
+        <div class="cup-steam-line"></div>
+      </div>
+      <div class="final-cup"></div>
+    </div>
+    <div class="outro-text">استمتع بقهوتك!</div>
+    <div class="cta-btn">تابع للمزيد</div>
+  </div>
+
+  <!-- PROGRESS BAR -->
+  <div class="progress-bar"></div>
+
+</div>
+
+</body>
+</html>
