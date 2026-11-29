@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "Project": {
+      "title": "VideoProject",
+      "description": "A persistent AI video editing project with segment progress, assets metadata, and chat log.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "format": {
+          "type": "string",
+          "enum": ["9:16", "16:9", "1:1"]
+        },
+        "currentSegment": {
+          "type": "integer"
+        },
+        "totalSegments": {
+          "type": "integer"
+        },
+        "sourceDuration": {
+          "type": "number"
+        },
+        "assets": {
+          "type": "array",
+          "description": "Uploaded asset descriptors (max 24)"
+        },
+        "chatLog": {
+          "type": "array",
+          "description": "Recent chat history (max 40)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "sessionId", "format", "currentSegment", "totalSegments", "sourceDuration", "assets", "chatLog", "createdAt", "updatedAt"]
+    },
+    "Segment": {
+      "title": "VideoSegment",
+      "description": "A 15-second editing segment belonging to a project.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "startSec": {
+          "type": "number"
+        },
+        "endSec": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "draft", "done"]
+        },
+        "spec": {
+          "type": "object"
+        },
+        "sceneImages": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "index", "startSec", "endSec", "status", "spec", "sceneImages", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User video factory projects stored in ai-studio-aivideofactory Firestore."
+    },
+    "/projects/{projectId}/segments/{segmentId}": {
+      "schema": { "$ref": "#/entities/Segment" },
+      "description": "15-second editable timeline segments for each project."
+    }
+  }
+}

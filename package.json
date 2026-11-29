@@ -16,5 +16,9 @@
   "dependencies": {
     "@google/genai": "^3.6.1",
     "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.16.0"
   }
 }

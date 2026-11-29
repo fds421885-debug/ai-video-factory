@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'sessionId', 'format',
+          'currentSegment', 'totalSegments', 'sourceDuration',
+          'assets', 'chatLog', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'sessionId', 'format',
+          'currentSegment', 'totalSegments', 'sourceDuration',
+          'assets', 'chatLog', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.sessionId is string && data.sessionId.size() >= 8 && data.sessionId.size() <= 64 &&
+        data.sessionId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.format in ['9:16', '16:9', '1:1'] &&
+        data.currentSegment is int && data.currentSegment >= 0 && data.currentSegment <= 200 &&
+        data.totalSegments is int && data.totalSegments >= 1 && data.totalSegments <= 200 &&
+        (data.sourceDuration is int || data.sourceDuration is float) &&
+        data.sourceDuration >= 0 && data.sourceDuration <= 3600 &&
+        data.assets is list && data.assets.size() <= 24 &&
+        (data.assets.size() == 0 || data.assets[0] is map) &&
+        data.chatLog is list && data.chatLog.size() <= 40 &&
+        (data.chatLog.size() == 0 || data.chatLog[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSegment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'index', 'startSec', 'endSec', 'status', 'spec', 'sceneImages', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'index', 'startSec', 'endSec', 'status', 'spec', 'sceneImages', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.index is int && data.index >= 0 && data.index <= 200 &&
+        (data.startSec is int || data.startSec is float) && data.startSec >= 0 && data.startSec <= 3600 &&
+        (data.endSec is int || data.endSec is float) && data.endSec >= data.startSec && data.endSec <= 3600 &&
+        data.status in ['pending', 'draft', 'done'] &&
+        data.spec is map &&
+        data.sceneImages is map &&
+        data.updatedAt is timestamp;
+    }
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(projectId) &&
+        existing().ownerId == request.auth.uid &&
+        isValidProject(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'format', 'currentSegment', 'totalSegments',
+          'sourceDuration', 'assets', 'chatLog', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      match /segments/{segmentId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(segmentId) &&
+          existing().ownerId == request.auth.uid &&
+          get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn() && isValidId(projectId) && isValidId(segmentId) &&
+          isValidSegment(incoming()) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/projects/$(projectId)) &&
+          get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        allow update: if isSignedIn() && isValidId(projectId) && isValidId(segmentId) &&
+          existing().ownerId == request.auth.uid &&
+          isValidSegment(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().index == existing().index &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'startSec', 'endSec', 'status', 'spec', 'sceneImages', 'updatedAt'
+          ]) &&
+          get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        allow delete: if isSignedIn() && isValidId(projectId) && isValidId(segmentId) &&
+          existing().ownerId == request.auth.uid &&
+          get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}

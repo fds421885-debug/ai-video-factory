@@ -244,13 +244,14 @@ export function makeVideo(React, env) {
       return h('div', { style: baseStyle }, chars.slice(0, count).join(''));
     }
 
+    const rtlVal = /[\u0600-\u06FF]/.test(txt) ? 'rtl' : 'ltr';
     if (anim === 'counter') {
       const m = txt.match(/^(\D*?)([\d.,]+)(.*)$/);
       const p = pr(f, delayF, 34);
       if (m) {
         const n = parseFloat(m[2].replace(/,/g, ''));
         const shown = Number.isInteger(n) ? Math.round(n * p).toLocaleString('en-US') : (n * p).toFixed(1);
-        return h('div', { style: { ...baseStyle, direction: 'ltr' } }, `${m[1]}${shown}${m[3]}`);
+        return h('div', { style: { ...baseStyle, direction: rtlVal } }, `${m[1]}${shown}${m[3]}`);
       }
     }
 
@@ -438,7 +439,7 @@ export function makeVideo(React, env) {
           }
         }, itemObj.icon || (i + 1)),
         h('div', { style: { flex: 1, fontSize: (l.fontSize || 46) * u, fontWeight: 700, color: l.color || T.text, lineHeight: 1.4 } }, itemObj.text),
-        itemObj.value && h('div', { style: { fontSize: 40 * u, fontWeight: 900, color: T.accent, direction: 'ltr' } }, itemObj.value)
+        itemObj.value && h('div', { style: { fontSize: 36 * u, fontWeight: 900, color: T.accent, direction: /[\u0600-\u06FF]/.test(itemObj.value) ? 'rtl' : 'ltr', whiteSpace: 'nowrap' } }, itemObj.value)
       );
     }));
   }
@@ -449,12 +450,13 @@ export function makeVideo(React, env) {
     const m = String(l.value || '').match(/^(\D*?)([\d.,]+)(.*)$/);
     const n = m ? parseFloat(m[2].replace(/,/g, '')) : NaN;
     const shown = isNaN(n) ? String(l.value || '') : `${m[1]}${Number.isInteger(n) ? Math.round(n * p).toLocaleString('en-US') : (n * p).toFixed(1)}${m[3]}`;
+    const valDir = /[\u0600-\u06FF]/.test(shown) ? 'rtl' : 'ltr';
 
     if (l.variant === 'bigNumber') {
-      return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' } },
-        h('div', { style: { fontSize: (l.fontSize || 168) * u, fontWeight: 900, color: l.color || T.accent, direction: 'ltr', lineHeight: 1.05 } }, shown),
-        l.label && h('div', { style: { fontSize: 56 * u, fontWeight: 800, color: T.text, marginTop: 18 * u } }, l.label),
-        l.sub && h('div', { style: { fontSize: 38 * u, color: 'rgba(255,255,255,.78)', marginTop: 10 * u } }, l.sub)
+      return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10 * u } },
+        h('div', { style: { fontSize: Math.min(120, l.fontSize || 104) * u, fontWeight: 900, color: l.color || T.accent, direction: valDir, lineHeight: 1.2, textShadow: '0 4px 20px rgba(0,0,0,.7)' } }, shown),
+        l.label && h('div', { style: { fontSize: 44 * u, fontWeight: 800, color: T.text, lineHeight: 1.35, textShadow: '0 3px 14px rgba(0,0,0,.75)' } }, l.label),
+        l.sub && h('div', { style: { fontSize: 32 * u, color: 'rgba(255,255,255,.85)', lineHeight: 1.35 } }, l.sub)
       );
     }
     const R = 230 * u, S = 2 * R + 50 * u, C = 2 * Math.PI * R;
@@ -464,7 +466,7 @@ export function makeVideo(React, env) {
           h('circle', { cx: S / 2, cy: S / 2, r: R, fill: 'none', stroke: 'rgba(255,255,255,.14)', strokeWidth: 22 * u }),
           h('circle', { cx: S / 2, cy: S / 2, r: R, fill: 'none', stroke: T.accent, strokeWidth: 22 * u, strokeLinecap: 'round', strokeDasharray: C, strokeDashoffset: C * (1 - 0.82 * p) })
         ),
-        h('div', { style: { fontSize: 138 * u, fontWeight: 900, direction: 'ltr', color: l.color || T.text } }, shown)
+        h('div', { style: { fontSize: 138 * u, fontWeight: 900, direction: valDir, color: l.color || T.text } }, shown)
       ),
       l.label && h('div', { style: { fontSize: 60 * u, fontWeight: 800, marginTop: 34 * u, textAlign: 'center', color: T.text } }, l.label),
       l.sub && h('div', { style: { fontSize: 40 * u, marginTop: 12 * u, textAlign: 'center', color: T.accent } }, l.sub)
@@ -503,10 +505,16 @@ export function makeVideo(React, env) {
   }
 
   /* ---------- Single Layer Wrapper ---------- */
-  function RenderLayer({ l, T, W, H, u, f, d, fps }) {
+  function RenderLayer({ l, T, W, H, u, f, d, fps, hasCaptions }) {
     const a = computeLayerAnim(l, f, d, fps, u);
-    const x = l.x ?? 0, y = l.y ?? 0, w = l.w ?? 100, hPct = l.h;
+    const x = l.x ?? 0;
+    let y = l.y ?? 0;
+    const w = l.w ?? 100, hPct = l.h;
     const isCenter = l.anchor === 'center';
+    // Guard against text/stat/list colliding with bottom caption zone
+    if (hasCaptions && ['text', 'stat', 'list'].includes(l.kind) && y >= 66) {
+      y = l.kind === 'stat' ? 54 : 58;
+    }
 
     const boxStyle = {
       position: 'absolute',
@@ -603,7 +611,7 @@ export function makeVideo(React, env) {
   };
 
   /* ---------- Scene Transition & Grade Wrapper ---------- */
-  function SceneView({ s, d, T, W, H, u, fps, grade }) {
+  function SceneView({ s, d, T, W, H, u, fps, grade, hasCaptions }) {
     const f = env.useFrame();
     const kind = s.transition || 'cut';
     const L = kind === 'cut' ? 1 : 10;
@@ -624,7 +632,7 @@ export function makeVideo(React, env) {
     const body = hasCustomLayers
       ? h('div', { style: fill },
           h(SceneBg, { bg: s.bg, T, f, W, H }),
-          s.layers.map((l, idx) => h(RenderLayer, { key: idx, l, T, W, H, u, f, d, fps }))
+          s.layers.map((l, idx) => h(RenderLayer, { key: idx, l, T, W, H, u, f, d, fps, hasCaptions }))
         )
       : (LEGACY[s.type] || LEGACY.title)({ s, T, W, H, u, f, d });
 
@@ -640,8 +648,8 @@ export function makeVideo(React, env) {
     const words = String(c.text || '').split(/\s+/).filter(Boolean);
     const prog = clamp((t - c.from) / Math.max(0.15, c.to - c.from));
     const activeIdx = Math.min(words.length - 1, Math.floor(prog * words.length));
-    const bottomPos = (W > H ? 0.08 : 0.11) * H;
-    const fs = (W > H ? 56 : 66) * u;
+    const bottomPos = (W > H ? 0.05 : 0.065) * H;
+    const fs = (W > H ? 48 : 54) * u;
 
     if (styleName === 'viral' || styleName === 'karaoke') {
       return h('div', { style: { position: 'absolute', left: 48 * u, right: 48 * u, bottom: bottomPos, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 80 } },
@@ -689,13 +697,13 @@ export function makeVideo(React, env) {
     return h('div', { style: { position: 'absolute', left: 56 * u, right: 56 * u, bottom: bottomPos, display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 80 } },
       h('div', {
         style: {
-          maxWidth: '92%', textAlign: 'center', fontSize: (W > H ? 58 : 70) * u, fontWeight: 900, lineHeight: 1.38,
+          maxWidth: '92%', textAlign: 'center', fontSize: (W > H ? 48 : 56) * u, fontWeight: 900, lineHeight: 1.35,
           color: '#ffffff',
-          textShadow: `0 ${5 * u}px ${22 * u}px rgba(0,0,0,.98), 0 0 ${12 * u}px rgba(0,0,0,.95)`,
-          WebkitTextStroke: `${2.5 * u}px rgba(0,0,0,.85)`,
+          textShadow: `0 ${4 * u}px ${18 * u}px rgba(0,0,0,.98), 0 0 ${10 * u}px rgba(0,0,0,.95)`,
+          WebkitTextStroke: `${2.2 * u}px rgba(0,0,0,.85)`,
           opacity: p, transform: `translateY(${(1 - p) * 14 * u}px)`
         }
-      }, renderStyledText(c.text, c.highlight, T.accent2 || '#ef4444', T))
+      }, renderStyledText(c.text, c.highlight, T.accent2 || '#22d3ee', T))
     );
   }
 
@@ -725,19 +733,6 @@ export function makeVideo(React, env) {
         h('div', { style: { position: 'absolute', left: 0, right: 0, top: 0, height: H * 0.08, background: '#000' } }),
         h('div', { style: { position: 'absolute', left: 0, right: 0, bottom: 0, height: H * 0.08, background: '#000' } })
       ),
-      ov.badge?.text && h('div', {
-        style: {
-          position: 'absolute',
-          top: 44 * u,
-          ...(ov.badge.position === 'top-left' ? { left: 44 * u } : { right: 44 * u }),
-          background: ov.badge.bg || T.accent2 || '#dc2626',
-          color: ov.badge.color || '#ffffff',
-          fontSize: 32 * u, fontWeight: 900,
-          padding: `${10 * u}px ${22 * u}px`,
-          borderRadius: 12 * u,
-          boxShadow: '0 8px 24px rgba(0,0,0,.4)'
-        }
-      }, ov.badge.text),
       ov.progressBar && h('div', {
         style: {
           position: 'absolute', left: 0, right: 0,
@@ -758,14 +753,15 @@ export function makeVideo(React, env) {
     const { width: W, height: H, fps, durationInFrames } = env.useCfg();
     const f = env.useFrame();
     const u = Math.min(W, H) / 1080;
-    const T = spec.theme || { bg1: '#0b1020', bg2: '#1d1a5c', accent: '#ffb347', accent2: '#ef4444', text: '#ffffff' };
+    const T = spec.theme || { bg1: '#070b14', bg2: '#0f1626', accent: '#22d3ee', accent2: '#7c5cff', text: '#eef2fb' };
     const t = f / fps;
 
+    const hasCaptions = (spec.captions || []).length > 0;
     let from = 0;
     const seqs = (spec.scenes || []).map((s, i) => {
       const d = Math.max(1, Math.round((s.duration || 4) * fps));
       const el = h(env.Sequence, { key: i, from, durationInFrames: d },
-        h(SceneView, { s, d, T, W, H, u, fps, grade: spec.grade })
+        h(SceneView, { s, d, T, W, H, u, fps, grade: spec.grade, hasCaptions })
       );
       from += d;
       return el;

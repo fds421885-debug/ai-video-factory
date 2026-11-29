@@ -63,17 +63,23 @@ async function readJson(response) {
 }
 
 /* ---------- Gemini ---------- */
+function isQuotaError(e) {
+  const st = e?.status, msg = String(e?.message || '');
+  return st === 429 || /resource_exhausted|quota|rate.?limit|daily.?limit|exceeded|limit reached|billing/i.test(msg);
+}
 function safeUserError(e) {
   const st = e?.status, msg = String(e?.message || '');
   if (st === 401 || st === 403) return 'رفض Gemini الطلب. تحقق من صلاحية GEMINI_API_KEY.';
   if (st === 400) return 'Gemini رفض الطلب: ' + msg.slice(0, 180);
-  if ([429, 503, 504].includes(st) || /high demand|overload|unavailable|resource_exhausted/i.test(msg)) return 'خدمة Gemini مزدحمة حاليًا. انتظر قليلًا ثم أعد المحاولة.';
+  if (isQuotaError(e)) return 'انتهت حدود / حصة الذكاء الاصطناعي (AI Quota / Rate Limit). انتظر قليلًا أو استخدم «📋 وضع البرومبت» مجانًا فورًا دون توقف.';
+  if ([503, 504].includes(st) || /high demand|overload|unavailable/i.test(msg)) return 'خدمة Gemini مزدحمة حاليًا. انتظر قليلًا ثم أعد المحاولة.';
   if (['TimeoutError', 'AbortError'].includes(e?.name) || /timeout|timed out/i.test(msg)) return 'استغرق Gemini وقتًا أطول من المهلة. أعد المحاولة بعد قليل.';
   if (e?.name === 'TypeError' || /fetch failed|network|ENOTFOUND|ECONN/i.test(msg)) return 'تعذر الاتصال بـ Gemini مؤقتًا.';
   return msg || 'حدث خطأ غير معروف أثناء إنشاء المشهد.';
 }
 function isRetryable(e) {
-  return [408, 425, 429, 500, 502, 503, 504].includes(e?.status) || ['TimeoutError', 'AbortError', 'TypeError'].includes(e?.name) ||
+  if (isQuotaError(e) && e?.status === 429) return false;
+  return [408, 425, 500, 502, 503, 504].includes(e?.status) || ['TimeoutError', 'AbortError', 'TypeError'].includes(e?.name) ||
     /high demand|overload|temporarily unavailable|fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(e?.message || ''));
 }
 const retryDelayMs = (e, a) => { const ra = Number(e?.retryAfter); return (Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 15000) : (a === 1 ? 2000 : 4500)) + Math.floor(Math.random() * 600); };
@@ -311,7 +317,7 @@ function sanitizeLayer(l, session, hasNarration, sceneDur) {
   return null;
 }
 
-function sanitizeSpec(input, session, fmtKey) {
+function sanitizeSpec(input, session, fmtKey, sceneImages = null) {
   let raw = input;
   if (typeof raw === 'string') {
     try { raw = JSON.parse(extractJson(raw)); } catch { throw Object.assign(new Error('الرد ليس JSON صالحًا للمشاهد.'), { status: 502, code: 400 }); }
@@ -321,11 +327,11 @@ function sanitizeSpec(input, session, fmtKey) {
   const media = p => { const a = asset(p); return a && a.kind !== 'audio' ? { src: `assets/${a.name}`, kind: a.kind } : undefined; };
   const th = raw?.theme || {};
   const theme = {
-    bg1: colorOr(th.bg1, '#0b1020'),
-    bg2: colorOr(th.bg2, '#1d1a5c'),
-    accent: colorOr(th.accent, '#ffb347'),
-    accent2: colorOr(th.accent2, '#ef4444'),
-    text: colorOr(th.text, '#ffffff')
+    bg1: colorOr(th.bg1, '#070b14'),
+    bg2: colorOr(th.bg2, '#0f1626'),
+    accent: colorOr(th.accent, '#22d3ee'),
+    accent2: colorOr(th.accent2, '#7c5cff'),
+    text: colorOr(th.text, '#eef2fb')
   };
   const na = asset(raw?.narration?.src);
   const narration = na?.kind === 'audio' ? {
@@ -341,11 +347,9 @@ function sanitizeSpec(input, session, fmtKey) {
     let dur = numOr(sc.duration, 4);
 
     if (Array.isArray(sc.layers) && sc.layers.length) {
-      // Custom from-scratch layer composition
       const layers = sc.layers.slice(0, 28).map(l => sanitizeLayer(l, session, !!narration, dur)).filter(Boolean);
       if (!layers.length) continue;
 
-      // Clamp scene duration if it contains trimmed video without exceeding clip length
       for (const l of layers) {
         if (l.kind === 'media' && l.mediaKind === 'video') {
           const a = asset(l.src);
@@ -401,6 +405,32 @@ function sanitizeSpec(input, session, fmtKey) {
 
   if (!scenes.length) throw Object.assign(new Error('لم يحتوِ الرد على مشاهد صالحة.'), { status: 502, code: 400 });
 
+  // Inject user-assigned per-scene images if not already present in that scene
+  if (sceneImages && typeof sceneImages === 'object') {
+    for (const [idxStr, rawSrc] of Object.entries(sceneImages)) {
+      const idx = Number(idxStr);
+      const a = asset(rawSrc);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= scenes.length || !a || a.kind === 'audio') continue;
+      const sc = scenes[idx];
+      const targetSrc = `assets/${a.name}`;
+      if (Array.isArray(sc.layers)) {
+        const hasIt = sc.layers.some(l => l.kind === 'media' && l.src === targetSrc);
+        if (!hasIt) {
+          const mediaLayer = {
+            kind: 'media', src: targetSrc, mediaKind: a.kind,
+            x: 10, y: 14, w: 80, h: 48, fit: 'cover', pos: 'center',
+            radius: 24, shadow: true, kenBurns: 'zoomIn',
+            border: { width: 2, color: theme.accent },
+            enter: { type: 'scale', delay: 0.1, duration: 0.4 }
+          };
+          const firstTextIdx = sc.layers.findIndex(l => ['text', 'stat', 'list'].includes(l.kind));
+          if (firstTextIdx >= 0) sc.layers.splice(firstTextIdx, 0, mediaLayer);
+          else sc.layers.push(mediaLayer);
+        }
+      }
+    }
+  }
+
   const ma = asset(raw?.music?.src);
   const music = ma?.kind === 'audio' ? {
     src: `assets/${ma.name}`,
@@ -426,18 +456,12 @@ function sanitizeSpec(input, session, fmtKey) {
 
   const overlay = {};
   if (raw?.overlay && typeof raw.overlay === 'object') {
-    if (raw.overlay.grain) overlay.grain = typeof raw.overlay.grain === 'number' ? lim(raw.overlay.grain, 0.01, 0.2) : 0.06;
-    if (raw.overlay.vignette) overlay.vignette = typeof raw.overlay.vignette === 'number' ? lim(raw.overlay.vignette, 0.1, 0.75) : 0.36;
+    if (raw.overlay.grain) overlay.grain = typeof raw.overlay.grain === 'number' ? lim(raw.overlay.grain, 0.01, 0.2) : 0.05;
+    if (raw.overlay.vignette) overlay.vignette = typeof raw.overlay.vignette === 'number' ? lim(raw.overlay.vignette, 0.1, 0.75) : 0.32;
     if (raw.overlay.letterbox) overlay.letterbox = true;
     if (raw.overlay.progressBar) overlay.progressBar = typeof raw.overlay.progressBar === 'object'
-      ? { color: colorOr(raw.overlay.progressBar.color, theme.accent), height: lim(numOr(raw.overlay.progressBar.height, 8), 3, 20), position: raw.overlay.progressBar.position === 'bottom' ? 'bottom' : 'top' }
+      ? { color: colorOr(raw.overlay.progressBar.color, theme.accent), height: lim(numOr(raw.overlay.progressBar.height, 6), 3, 14), position: raw.overlay.progressBar.position === 'bottom' ? 'bottom' : 'top' }
       : true;
-    if (raw.overlay.badge?.text) overlay.badge = {
-      text: clip(raw.overlay.badge.text, 30),
-      position: raw.overlay.badge.position === 'top-left' ? 'top-left' : 'top-right',
-      bg: colorOr(raw.overlay.badge.bg, theme.accent2),
-      color: colorOr(raw.overlay.badge.color, '#ffffff')
-    };
   }
 
   return {
@@ -635,21 +659,21 @@ async function prepareFiles(session, jobId) {
 }
 
 /* ---------- Pro Motion Director & Film Editor Prompt ---------- */
-function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
+function buildPrompt(session, message, currentSpec, fmtKey, external = false, segment = null, sceneImages = null) {
   const hasVideo = session.assets.some(a => a.kind === 'video');
   const hasAudio = session.assets.some(a => a.kind === 'audio');
   const hasImage = session.assets.some(a => a.kind === 'image');
   const edit = hasVideo || hasAudio;
 
   const L = [
-    `أنت مخرج موشن جرافيك ومونتير أفلام وثائقية وإعلانية عالمي. مهمتك تصميم فيديو احترافي بنسبة ${fmtKey} **من الصفر** بما يناسب الموضوع والمادة أمامك، عبر بنية طبقات (layers) مرنة تمامًا — لا تستخدم أي قوالب مكررة أو جامدة.`,
+    `أنت مخرج موشن جرافيك ومونتير أفلام وثائقية وإعلانية عالمي. مهمتك تصميم فيديو احترافي بنسبة ${fmtKey} **من الصفر** بما يناسب الموضوع والمادة أمامك، عبر بنية طبقات (layers) مرنة تمامًا — لا تستخدم أي قوالب مكررة أو جامدة أو ملصقات عشوائية.`,
     '',
     'أعد كائن JSON واحدًا بهذا الهيكل:',
     '{',
-    '  "theme": {"bg1":"#0a0e1a","bg2":"#1b2447","accent":"#f59e0b","accent2":"#ef4444","text":"#ffffff"},',
+    '  "theme": {"bg1":"#070b14","bg2":"#0f1626","accent":"#22d3ee","accent2":"#7c5cff","text":"#eef2fb"},',
     '  "grade": "cinematic|warm|cool|bw|vintage|moody|vibrant|none",',
     '  "captionStyle": "doc|viral|karaoke|bold|minimal",',
-    '  "overlay": {"grain":0.05,"vignette":0.35,"progressBar":true,"letterbox":false,"badge":{"text":"..","position":"top-right"}},',
+    '  "overlay": {"grain":0.04,"vignette":0.28,"progressBar":true,"letterbox":false},',
     '  "music": {"src":"assets/..","volume":0.25,"ducking":true},',
     '  "narration": {"src":"assets/..","volume":1,"from":0},',
     '  "captions": [{"from":0.0,"to":2.4,"text":"جملة قصيرة مع كلمة مميزة","highlight":"مميزة"}],',
@@ -658,7 +682,7 @@ function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
     '    {',
     '      "duration": 3.5,',
     '      "transition": "cut|fade|slide|slideLeft|slideRight|slideUp|zoom|zoomOut|wipe|flash|blurFade",',
-    '      "bg": {"type":"mesh|linear|radial|solid|none","colors":["#..","#..","#.."],"angle":135},',
+    '      "bg": {"type":"mesh|linear|radial|solid|none","colors":["#070b14","#0f1626","#1e1b4b"],"angle":135},',
     '      "layers": [ ... ]',
     '    }',
     '  ]',
@@ -669,15 +693,19 @@ function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
     '   * مهم جدًا للصوت الأصلي: في الفيديو اجعل volume: 1 للحفاظ على الصوت الأصلي للمتحدث/التصفيق/الحدث، أو 0.25 تحت تعليق صوتي (narration)، ولا تضع volume: 0 إلا إذا طلب المستخدم كتم الصوت الأصلي أو استبداله بموسيقى.',
     '   * عند وضع مقطعين معًا (Split Screen مثل الريلز الوثائقية): ضع طبقة x:0,y:0,w:100,h:50 وطبقة ثانية x:0,y:50,w:100,h:50 + خط فاصل shape:line عند y:49.8!',
     '   * عند اختلاف أبعاد الفيديو/الصورة عن الإطار: استخدم fit:"blur-fill" لمنع الفراغات السوداء.',
-    '2) {"kind":"shape","shape":"rect|circle|pill|line|divider|glass|glow|grid|dots|particles|lightLeak|lowerThird","x":..,"y":..,"w":..,"h":..,"fill":"..","accent":"#..","radius":24,"title":"(لـ lowerThird)","subtitle":"(لـ lowerThird)","drawProgress":true,"enter":{"type":"slideUp","delay":0.1}}',
+    '2) {"kind":"shape","shape":"rect|circle|line|divider|glass|glow|grid|dots|particles|lightLeak|lowerThird","x":..,"y":..,"w":..,"h":..,"fill":"..","accent":"#22d3ee","radius":24,"title":"(لـ lowerThird)","subtitle":"(لـ lowerThird)","drawProgress":true,"enter":{"type":"slideUp","delay":0.1}}',
     '3) {"kind":"svg","x":..,"y":..,"w":..,"h":..,"viewBox":"0 0 200 200","drawDuration":0.9,"elements":[{"tag":"path","d":"M..","fill":"none","stroke":"ACCENT","strokeWidth":4,"strokeLinecap":"round","animateDraw":true}],"motion":{"floatAmp":8}}',
-    '   * ارسم أيقونات ورسومات فيكتور وزخارف وخطوط حركة حقيقية من الصفر تناسب الموضوع (قهوة، تكنولوجيا، مصحف/هلال، سهم صاعد، أمواج، إلخ).',
-    '4) {"kind":"text","x":8,"y":40,"w":84,"text":"نص عربي قوي","highlight":"قوي","highlightColor":"#f59e0b","anim":"wordPop|wordSlide|fadeUp|typewriter|counter|static","fontSize":78,"weight":900,"color":"#ffffff","align":"center","stroke":{"width":2,"color":"#000000"},"enter":{"type":"slideUp","delay":0.1}}',
-    '5) {"kind":"list","x":8,"y":28,"w":84,"items":[{"icon":"01","text":"..","value":".."}],"layout":"cards|minimal","fontSize":44,"gap":20}',
-    '6) {"kind":"stat","x":15,"y":25,"w":70,"variant":"ring|bigNumber","value":"94%","label":"..","sub":".."}',
+    '   * ارسم أيقونات ورسومات فيكتور وزخارف وخطوط حركة حقيقية من الصفر تناسب الموضوع.',
+    '4) {"kind":"text","x":8,"y":18,"w":84,"text":"نص عربي قوي","highlight":"قوي","highlightColor":"#22d3ee","anim":"wordPop|wordSlide|fadeUp|typewriter|counter|static","fontSize":68,"weight":900,"color":"#eef2fb","align":"center","bg":"rgba(15,22,38,0.82)","padX":26,"padY":12,"radius":18,"stroke":{"width":2,"color":"#000000"},"enter":{"type":"slideUp","delay":0.1}}',
+    '   * مهم: إذا أردت خلفية أو كبسولة خلف النص، استخدم خصائص "bg" و"padX" و"padY" و"radius" داخل طبقة text نفسها، ولا تضع طبقة shape:pill منفصلة خلف النص حتى لا يخرج النص عنها!',
+    '5) {"kind":"list","x":8,"y":24,"w":84,"items":[{"icon":"01","text":"..","value":".."}],"layout":"cards|minimal","fontSize":42,"gap":18}',
+    '6) {"kind":"stat","x":15,"y":24,"w":70,"variant":"ring|bigNumber","value":"94%","label":"..","sub":".."}',
     '',
-    'قواعد الإخراج والمونتاج الاحترافي:',
-    '- كل مشهد يجب أن يكون مصممًا خصيصًا لفكرة الفيديو (ألوان مناسبة، توزيع عناصر مبتكر، تباين بصري، طبقات عمق: خلفية + ضوء/جزيئات/شبكة + عنصر بصري/SVG + عنوان حركي).',
+    'قواعد صارمة لمنع الأخطاء البصرية:',
+    '- ثيم المنصة: التزم بلوحة الألوان الداكنة الحديثة للمنصة (#070b14, #0f1626, #7c5cff, #22d3ee, #eef2fb) ما لم يطلب المستخدم ألوانًا أخرى صراحة.',
+    '- ممنوع أي ستيكر أو شارة ركنية: لا تضع أي overlay.badge أو أي كلمة تزيينية عائمة في الزاوية.',
+    '- منع تداخل النصوص مع الترجمة السفلية (Safe Caption Zone): إذا كانت هناك ترجمة captions في الأسفل، فاجعل جميع طبقات text وstat وlist في النصف العلوي أو الأوسط (y <= 55) واترك المنطقة السفلية (y من 66 إلى 100) فارغة تمامًا للترجمة.',
+    '- ممنوع تكرار الترجمة: تفحّص الفيديو المرفوع جيدًا؛ إذا كان يحتوي أصلًا على ترجمة مكتوبة مدمجة داخل الفيديو، اترك مصفوفة "captions": [] فارغة تمامًا حتى لا تتراكب ترجمتان فوق بعضهما!',
     '- الانتقالات: استخدم "cut" في المونتاج السريع (70% من القطعات) و"zoom"/"slideLeft"/"flash"/"blurFade" في نقاط التحول فقط.',
     '- المؤثرات الصوتية sfx: المتاح (whoosh, swoosh, boom, hit, riser, pop, chime, shutter). استخدمها بحذر وندرة شديدة عند الافتتاحية أو إبراز رقم/لقطة مفصلية فقط وبصوت خافت (volume: 0.18–0.28). لا تضع SFX عند كل مشهد!'
   ];
@@ -690,28 +718,49 @@ function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
     L.push('الصوت يوضع في music أو narration فقط.' + (external ? '' : ' الفيديوهات والتسجيلات الصوتية مرفقة مع هذه الرسالة لتشاهدها وتسمعها بالكامل فعليًا.'));
   }
 
+  if (segment && Number.isFinite(Number(segment.startSec)) && Number.isFinite(Number(segment.endSec))) {
+    const startSec = r1(Math.max(0, Number(segment.startSec)));
+    const endSec = r1(Math.max(startSec + 1, Number(segment.endSec)));
+    const segDur = r1(endSec - startSec);
+    const idx = (Number(segment.index) || 0) + 1;
+    const totalSegs = Number(segment.totalSegments) || 1;
+    L.push(
+      '',
+      `تقسيم العمل (الجزء ${idx} من ${totalSegs} — النافذة الزمنية: من ${startSec} ث إلى ${endSec} ث، المدة المستهدفة ≈ ${segDur} ثوانٍ):`,
+      `- ركّز في هذا الرد على إنتاج/مونتاج هذه الشريحة الزمنية فقط (${startSec}s ← ${endSec}s) من الفيديو أو الصوت الأصلي.`,
+      `- اجعل مجموع مدد scenes في هذا الجزء قريبًا جدًا من ${segDur} ثوانٍ.`,
+      `- في طبقات media من الفيديو الأصلي، اجعل قيمة "from" بين ${startSec} و${Math.max(startSec, r1(endSec - 0.8))} ثانية ولا تخرج خارج هذا النطاق الزمني.`,
+      `- اجعل أوقات "captions" (إن لم توجد ترجمة مدمجة) و"sfx" نسبية لبداية هذا الجزء (من 0.0 إلى ${segDur}).`
+    );
+  }
+
+  if (sceneImages && typeof sceneImages === 'object' && Object.keys(sceneImages).length) {
+    const lines = Object.entries(sceneImages)
+      .filter(([, src]) => src)
+      .map(([k, src]) => `- المشهد رقم ${Number(k) + 1}: ادمج الصورة ${src} بشكل بارز وإبداعي داخل طبقات هذا المشهد.`);
+    if (lines.length) L.push('', 'صور مخصصة لكل مشهد حددها المستخدم:', ...lines);
+  }
+
   if (edit) {
     L.push(
       '',
       'وضع المونتاج الوثائقي والسينمائي المتقدم (مفعّل):',
       '- شاهد الفيديو واستمع للصوت الأصلي بالكامل بدقة. احذف الصمت والحشو واللقطات المهزوزة.',
-      '- ابدأ بـ Hook بصري قوي في أول 2–3.5 ثوانٍ (مثلاً Split Screen مكدّس يجمع لقطتين قويتين + عنوان خطّاف أو Highlight + قطع سريع).',
-      '- حافظ على الصوت الأصلي للمتحدث/الحدث (volume: 1) في اللقطات الحوارية أو التفاعلية، وازنه مع الموسيقى (ducking: true).',
-      '- قطّع بإيقاع حيوي (1.5–4.5 ثوانٍ للقطات السريعة، وأطول قليلاً للجمل المؤثرة)، ونوّع بين لقطة عامة وتقريب ديناميكي (motion: {zoomFrom: 1, zoomTo: 1.12} أو {zoomFrom: 1.15, zoomTo: 1.02}) واستخدم lowerThird لتعريف الشخصيات أو الأماكن.',
-      '- أضف captions دقيقة متزامنة مع الكلام الفعلي (كل سطر 3–7 كلمات، مع تحديد كلمة محورية في "highlight" واختيار captionStyle: "doc" أو "viral").',
-      '- فعّل overlay: {"grain": 0.05, "vignette": 0.32, "progressBar": true} لطابع وثائقي فخم.'
+      '- ابدأ بـ Hook بصري قوي في أول 2–3.5 ثوانٍ، وحافظ على الصوت الأصلي للمتحدث/الحدث (volume: 1) ووازنه مع الموسيقى (ducking: true).',
+      '- قطّع بإيقاع حيوي (1.8–4.5 ثوانٍ للقطات السريعة، وأطول قليلاً للجمل المؤثرة)، ونوّع بين لقطة عامة وتقريب ديناميكي (motion: {zoomFrom: 1, zoomTo: 1.12}) واستخدم lowerThird في النصف العلوي عند التعريف.',
+      '- أضف captions متزامنة (فقط إذا خلا الفيديو الأصلي من ترجمة مدمجة)، مع تفعيل overlay: {"grain": 0.04, "vignette": 0.28, "progressBar": true}.'
     );
   } else {
     L.push(
       '',
       'وضع الموشن جرافيك من الصفر:',
-      '- اصنع 5–8 مشاهد مترابطة بإيقاع متصاعد (مجموع 22–45 ثانية ما لم يُطلب غير ذلك)، بحيث يختلف كل مشهد في تكوينه المكاني (x,y,w,h) عن سابقه.',
-      hasImage ? '- ادمج الصور المرفوعة بإبداع (كروت زجاجية، تقسيم قطري/نصفي، خلفية blur-fill، حركة Ken Burns، مع نصوص SVG وشارات حركية).' : '- ارسم عناصر SVG أصلية مخصصة للموضوع في كل مشهد، واستخدم النصوص الحركية (wordPop / wordSlide / counter) والجزيئات والإضاءات (glow / lightLeak) لصناعة فيديو يبدو كإنتاج استوديو محترف.'
+      '- اصنع 4–7 مشاهد مترابطة بإيقاع متصاعد، بحيث يختلف كل مشهد في تكوينه المكاني (x,y,w,h) عن سابقه.',
+      hasImage ? '- ادمج الصور المرفوعة بإبداع (كروت زجاجية، تقسيم قطري/نصفي، خلفية blur-fill، حركة Ken Burns، مع نصوص SVG).' : '- ارسم عناصر SVG أصلية مخصصة للموضوع في كل مشهد، واستخدم النصوص الحركية (wordPop / wordSlide / counter) والجزيئات والإضاءات (glow / lightLeak) بألوان المنصة.'
     );
   }
 
   if (currentSpec) {
-    L.push('', 'الفيديو الحالي (عدّله حسب طلب المستخدم مع الحفاظ على باقي الجودة، وأعد JSON الكامل):', JSON.stringify(currentSpec), 'طلب التعديل: ' + message);
+    L.push('', 'المشاهد الحالية لهذا الجزء (عدّلها بدقة حسب طلب المستخدم مع الحفاظ على باقي الجودة، وأعد JSON الكامل):', JSON.stringify(currentSpec), 'طلب التعديل: ' + message);
   } else {
     L.push('', 'طلب المستخدم: ' + message);
   }
@@ -719,7 +768,7 @@ function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
   return L.join('\n');
 }
 
-async function generateSpec(prompt, jobId, session, fmtKey, images = [], big = false) {
+async function generateSpec(prompt, jobId, session, fmtKey, images = [], big = false, sceneImages = null) {
   let lastError;
   for (let attempt = 1; attempt <= MAX_GEMINI_ATTEMPTS; attempt++) {
     setJob(jobId, {
@@ -732,14 +781,15 @@ async function generateSpec(prompt, jobId, session, fmtKey, images = [], big = f
     try {
       const text = await callGemini(activeModel, prompt, big ? 300_000 : GEMINI_TIMEOUT_MS, images, true);
       if (!text) throw new Error('Gemini returned an empty response.');
-      const spec = sanitizeSpec(text, session, fmtKey);
+      const spec = sanitizeSpec(text, session, fmtKey, sceneImages);
       console.log(`[Gemini] model=${activeModel} job=${jobId} attempt=${attempt} ms=${Date.now() - t0} ok scenes=${spec.scenes.length}`);
       return spec;
     } catch (e) {
       lastError = e;
       console.error(`[Gemini] model=${activeModel} job=${jobId} attempt=${attempt} ms=${Date.now() - t0} status=${e.status || 'net'} ${String(e.message).slice(0, 220)}`);
+      if (isQuotaError(e)) break;
       const bad = (e.status === 404 || e.status === 400) && /model|not found|not supported/i.test(String(e.message));
-      const busy = [429, 503, 504].includes(e.status) || /high demand|overload/i.test(String(e.message));
+      const busy = [503, 504].includes(e.status) || /high demand|overload/i.test(String(e.message));
       if (bad || busy) {
         const next = MODEL_FALLBACKS[(MODEL_FALLBACKS.indexOf(activeModel) + 1) % MODEL_FALLBACKS.length];
         if (next !== activeModel) {
@@ -753,7 +803,9 @@ async function generateSpec(prompt, jobId, session, fmtKey, images = [], big = f
       await wait(d);
     }
   }
-  throw new Error(safeUserError(lastError));
+  const err = new Error(safeUserError(lastError));
+  err.quotaExhausted = isQuotaError(lastError);
+  throw err;
 }
 
 /* ---------- GitHub ---------- */
@@ -771,15 +823,41 @@ async function dispatchWorkflow(jobId, [w, h]) {
   if (r.status !== 204 && r.status !== 200) await readJson(r);
 }
 
-async function runScene(jobId, session, message, spec, fmtKey) {
+async function runScene(jobId, session, message, spec, fmtKey, segment = null, sceneImages = null) {
   try {
     let files = [];
     try { files = await prepareFiles(session, jobId); }
-    catch (e) { throw new Error('تعذر رفع الملفات إلى Gemini للتحليل: ' + safeUserError(e)); }
+    catch (e) {
+      const err = new Error('تعذر رفع الملفات إلى Gemini للتحليل: ' + safeUserError(e));
+      err.quotaExhausted = isQuotaError(e);
+      throw err;
+    }
     const thumbs = sessionImages(session).filter(im => !files.some(f => f.label.startsWith(im.label.split(' ')[0])));
-    const out = await generateSpec(buildPrompt(session, message, spec, fmtKey), jobId, session, fmtKey, [...files, ...thumbs], files.length > 0);
-    setJob(jobId, { stage: 'scene_ready', message: spec ? 'تم تعديل الفيديو.' : files.length ? `تم المونتاج: ${out.scenes.length} مشهد احترافي.` : `تم تصميم ${out.scenes.length} مشاهد مخصصة من الصفر.`, spec: out, terminal: true });
-  } catch (e) { setJob(jobId, { stage: 'failed', message: e.message, error: e.message, terminal: true }); }
+    const out = await generateSpec(
+      buildPrompt(session, message, spec, fmtKey, false, segment, sceneImages),
+      jobId,
+      session,
+      fmtKey,
+      [...files, ...thumbs],
+      files.length > 0,
+      sceneImages
+    );
+    const segNote = segment ? ` (الجزء ${(Number(segment.index) || 0) + 1}/${segment.totalSegments || 1})` : '';
+    setJob(jobId, {
+      stage: 'scene_ready',
+      message: (spec ? `تم تعديل المشاهد${segNote}.` : files.length ? `تم المونتاج${segNote}: ${out.scenes.length} مشهد احترافي.` : `تم تصميم ${out.scenes.length} مشاهد مخصصة${segNote}.`),
+      spec: out,
+      terminal: true
+    });
+  } catch (e) {
+    setJob(jobId, {
+      stage: 'failed',
+      message: e.message,
+      error: e.message,
+      quotaExhausted: !!e.quotaExhausted || isQuotaError(e),
+      terminal: true
+    });
+  }
 }
 
 async function runRender(jobId, session, spec, fmtKey) {
@@ -841,7 +919,9 @@ app.post('/api/upload', express.raw({ type: () => true, limit: MAX_UPLOAD }), as
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw Object.assign(new Error('الملف فارغ.'), { code: 400 });
     if (s.assets.length >= 16) throw Object.assign(new Error('الحد الأقصى 16 ملفًا في الجلسة.'), { code: 400 });
     const original = String(req.query.name || 'file').slice(0, 80);
-    const ext = (path.extname(original).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.bin').slice(0, 8);
+    const MIME_EXT = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'audio/mpeg': '.mp3', 'audio/mp4': '.m4a', 'audio/wav': '.wav', 'audio/ogg': '.ogg' };
+    let ext = path.extname(original).toLowerCase().replace(/[^.a-z0-9]/g, '');
+    if (!/^\.[a-z0-9]{2,6}$/.test(ext)) ext = MIME_EXT[mime.split(';')[0].trim().toLowerCase()] || (kind === 'video' ? '.mp4' : kind === 'image' ? '.jpg' : '.mp3');
     const name = `${kind}-${Date.now().toString(36)}${Math.floor(Math.random() * 99)}${ext}`;
     fs.mkdirSync(s.dir, { recursive: true });
     await fs.promises.writeFile(path.join(s.dir, name), req.body);
@@ -886,14 +966,17 @@ app.post('/api/prompt', (req, res) => {
     const s = getSession(cleanSid(req.body?.sessionId)); const fk = fmtOf(req.body?.format);
     const message = String(req.body?.message || '').trim();
     if (message.length < 2) throw Object.assign(new Error('اكتب رسالة أوضح.'), { code: 400 });
-    res.json({ success: true, prompt: buildPrompt(s, message, specOf(s, req.body?.spec, fk), fk, true) });
+    const seg = req.body?.segment && typeof req.body.segment === 'object' ? req.body.segment : null;
+    const scImgs = req.body?.sceneImages && typeof req.body.sceneImages === 'object' ? req.body.sceneImages : null;
+    res.json({ success: true, prompt: buildPrompt(s, message, specOf(s, req.body?.spec, fk), fk, true, seg, scImgs) });
   } catch (e) { fail(res, e); }
 });
 
 app.post('/api/import', (req, res) => {
   try {
     const s = getSession(cleanSid(req.body?.sessionId));
-    res.json({ success: true, spec: sanitizeSpec(String(req.body?.text || ''), s, fmtOf(req.body?.format)) });
+    const scImgs = req.body?.sceneImages && typeof req.body.sceneImages === 'object' ? req.body.sceneImages : null;
+    res.json({ success: true, spec: sanitizeSpec(String(req.body?.text || ''), s, fmtOf(req.body?.format), scImgs) });
   } catch (e) { fail(res, e); }
 });
 
@@ -904,10 +987,12 @@ app.post('/api/chat', (req, res) => {
     const message = String(req.body?.message || '').trim();
     if (message.length < 2) throw Object.assign(new Error('اكتب رسالة أوضح.'), { code: 400 });
     if (message.length > 2000) throw Object.assign(new Error('الرسالة طويلة (الحد 2000 حرف).'), { code: 400 });
+    const seg = req.body?.segment && typeof req.body.segment === 'object' ? req.body.segment : null;
+    const scImgs = req.body?.sceneImages && typeof req.body.sceneImages === 'object' ? req.body.sceneImages : null;
     const jobId = newId();
-    setJob(jobId, { type: 'scene', stage: 'gemini', message: 'جارٍ إخراج المشاهد من الصفر…', terminal: false });
+    setJob(jobId, { type: 'scene', stage: 'gemini', message: 'جارٍ إخراج المشاهد بدقة…', terminal: false });
     res.status(202).json({ success: true, jobId });
-    runScene(jobId, s, message, specOf(s, req.body?.spec, fk), fk);
+    runScene(jobId, s, message, specOf(s, req.body?.spec, fk), fk, seg, scImgs);
   } catch (e) { fail(res, e); }
 });
 
@@ -953,6 +1038,7 @@ app.post('/api/studio', async (req, res) => {
 });
 
 app.get('/scenes.js', (_q, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'shared', 'scenes.js')));
+app.get('/firebase-config.json', (_q, res) => res.sendFile(path.join(__dirname, 'firebase-applet-config.json')));
 
 app.get('/api/status/:jobId', async (req, res) => {
   const job = jobs.get(req.params.jobId);

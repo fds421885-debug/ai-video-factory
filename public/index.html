@@ -8,247 +8,1680 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700;900&family=Noto+Sans+Arabic:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#070b14;--panel:#0f1626;--panel2:#141d31;--line:#243049;--tx:#eef2fb;--mut:#93a0ba;--acc:#7c5cff;--acc2:#22d3ee;--ok:#34d399;--bad:#f87171}
+:root{
+  --bg:#070b14;--panel:#0f1626;--panel2:#141d31;--line:#243049;
+  --tx:#eef2fb;--mut:#93a0ba;--acc:#7c5cff;--acc2:#22d3ee;--ok:#34d399;--bad:#f87171;--warn:#fbbf24
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
-body{margin:0;background:radial-gradient(1200px 600px at 90% -10%,#1b1450 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#052a3a 0,transparent 55%),var(--bg);color:var(--tx);font-family:"Segoe UI",Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:12px;padding:12px 18px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:#0a1020cc;backdrop-filter:blur(10px)}
-.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-size:19px}
-header h1{font-size:16px;margin:0;font-weight:700}header small{display:block;color:var(--mut);font-size:12px;font-weight:400;margin-top:2px}
-.sp{flex:1}
+body{
+  margin:0;
+  background:radial-gradient(1200px 600px at 90% -10%,#1b1450 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#052a3a 0,transparent 55%),var(--bg);
+  color:var(--tx);
+  font-family:"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+  display:flex;flex-direction:column
+}
+header{
+  display:flex;align-items:center;gap:10px;padding:10px 16px;
+  padding-top:max(10px,env(safe-area-inset-top));
+  border-bottom:1px solid var(--line);background:#0a1020d8;backdrop-filter:blur(12px);
+  flex-wrap:wrap
+}
+.logo{
+  width:38px;height:38px;border-radius:12px;
+  background:linear-gradient(135deg,var(--acc),var(--acc2));
+  display:grid;place-items:center;font-size:18px;box-shadow:0 6px 20px #7c5cff44;flex:none
+}
+header h1{font-size:15.5px;margin:0;font-weight:800}
+header small{display:block;color:var(--mut);font-size:11.5px;font-weight:400;margin-top:2px}
+.sp{flex:1;min-width:8px}
 .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:3px;gap:2px}
-.seg button{border:0;background:none;color:var(--mut);padding:6px 11px;border-radius:8px;font:600 12px inherit;cursor:pointer}
-.seg button.on{background:var(--acc);color:#fff}
-.ghost{background:var(--panel);border:1px solid var(--line);color:var(--tx);border-radius:11px;padding:8px 12px;font:600 12px inherit;cursor:pointer}
-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:16px;padding:16px;max-width:1200px;width:100%;margin:auto}
+.seg button{border:0;background:none;color:var(--mut);padding:6px 10px;border-radius:8px;font:700 12px inherit;cursor:pointer;transition:.15s}
+.seg button.on{background:linear-gradient(135deg,var(--acc),#5b8cff);color:#fff}
+.ghost{
+  background:var(--panel);border:1px solid var(--line);color:var(--tx);
+  border-radius:11px;padding:7px 12px;font:700 12px inherit;cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;transition:.15s
+}
+.ghost:hover{border-color:var(--acc)}
+.ghost.acc{border-color:#7c5cff66;background:#7c5cff1c}
+.syncBadge{font-size:11px;color:var(--mut);display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
+.syncBadge.ok{color:var(--ok);border-color:#34d39944}
+.syncBadge.warn{color:var(--warn);border-color:#fbbf2444}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(320px,450px) 1fr;gap:14px;padding:14px;max-width:1280px;width:100%;margin:auto}
 .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;min-height:0}
-.prev{display:flex;flex-direction:column;padding:14px;gap:12px}
-#box{flex:1;min-height:0;display:grid;place-items:center}
+.prev{display:flex;flex-direction:column;padding:12px;gap:10px;overflow-y:auto}
+#box{flex:1;min-height:220px;display:grid;place-items:center}
 #stage{position:relative;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 20px 50px #0009;border:1px solid var(--line)}
 #stage .pv{position:absolute;top:0;left:0;transform-origin:top left;cursor:pointer}
-#unmuteHint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#0f1626dd;border:1px solid var(--acc);color:#fff;padding:6px 14px;border-radius:999px;font:700 12px inherit;cursor:pointer;z-index:20;display:none;backdrop-filter:blur(6px)}
+#unmuteHint{
+  position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
+  background:#0f1626ee;border:1px solid var(--acc);color:#fff;
+  padding:6px 14px;border-radius:999px;font:700 12px inherit;cursor:pointer;z-index:20;display:none;backdrop-filter:blur(6px)
+}
 #empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:13px;padding:20px;line-height:1.9}
-.bar{display:flex;gap:8px}
-.btn{flex:1;border:0;border-radius:13px;padding:13px;font:700 14px inherit;color:#fff;cursor:pointer;background:linear-gradient(135deg,var(--acc),#5b8cff)}
-.btn.sec{background:var(--panel);border:1px solid var(--line);flex:none;padding:13px 16px}
-.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Segment Stepper & Scope */
+.segPanel{background:#0a1020;border:1px solid var(--line);border-radius:14px;padding:9px 10px;display:flex;flex-direction:column;gap:8px}
+.segHead{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.segNav{display:flex;align-items:center;gap:6px;flex:1}
+.segNav .nb{
+  border:1px solid var(--line);background:var(--panel2);color:var(--tx);
+  border-radius:9px;padding:6px 10px;font:700 12px inherit;cursor:pointer
+}
+.segNav .nb:disabled{opacity:.38;cursor:not-allowed}
+.segNav .nb.pri{background:linear-gradient(135deg,var(--acc),#5b8cff);border-color:transparent}
+.segInfo{flex:1;text-align:center;font-size:12px;font-weight:700;color:var(--acc2)}
+.scopeTog{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
+.scopeTog button{border:0;background:none;color:var(--mut);padding:4px 8px;border-radius:7px;font:700 11px inherit;cursor:pointer}
+.scopeTog button.on{background:var(--acc2);color:#06121e}
+.segPills{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px}
+.segPill{
+  flex:none;border:1px solid var(--line);background:var(--panel);color:var(--mut);
+  border-radius:9px;padding:4px 9px;font:700 11px inherit;cursor:pointer;display:inline-flex;align-items:center;gap:5px
+}
+.segPill.on{border-color:var(--acc);background:#7c5cff28;color:#fff}
+.segPill .dot{width:6px;height:6px;border-radius:50%;background:var(--mut)}
+.segPill.done .dot{background:var(--ok)}
+.segPill.draft .dot{background:var(--acc2)}
+.segAdd{border:1px dashed var(--line);background:none;color:var(--acc2);border-radius:9px;padding:4px 9px;font:700 11px inherit;cursor:pointer;flex:none}
+
+/* Per-Scene Image Strip */
+.scStrip{display:flex;gap:7px;overflow-x:auto;padding:2px 0;min-height:0}
+.scStrip:empty{display:none}
+.scCard{
+  flex:none;min-width:112px;background:#0a1020;border:1px solid var(--line);border-radius:12px;
+  padding:7px;display:flex;flex-direction:column;gap:5px;font-size:11px;cursor:pointer
+}
+.scCard.active{border-color:var(--acc2)}
+.scTop{display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:700}
+.scTop small{color:var(--mut);font-weight:400}
+.scThumb{display:flex;align-items:center;gap:6px}
+.scThumb img{width:28px;height:28px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.scBtn{
+  width:100%;border:1px solid var(--line);background:var(--panel);color:var(--tx);
+  border-radius:8px;padding:4px 6px;font:700 11px inherit;cursor:pointer;text-align:center
+}
+.scBtn:hover{border-color:var(--acc)}
+.scClr{border:0;background:none;color:var(--bad);cursor:pointer;font-size:12px;padding:0 4px}
+
+.bar{display:flex;gap:7px}
+.btn{flex:1;border:0;border-radius:13px;padding:11px 12px;font:700 13.5px inherit;color:#fff;cursor:pointer;background:linear-gradient(135deg,var(--acc),#5b8cff)}
+.btn.sec{background:var(--panel);border:1px solid var(--line);flex:none;padding:11px 14px}
+.btn:disabled{opacity:.42;cursor:not-allowed}
+
+/* Chat */
 .chat{display:flex;flex-direction:column;overflow:hidden}
-#msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
-.m{max-width:88%;padding:11px 14px;border-radius:16px;line-height:1.85;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+#msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:11px;scroll-behavior:smooth}
+.m{max-width:89%;padding:10px 14px;border-radius:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;word-break:break-word}
 .m.u{align-self:flex-start;background:linear-gradient(135deg,var(--acc),#5b8cff);border-end-start-radius:5px}
 .m.a{align-self:flex-end;background:var(--panel2);border:1px solid var(--line);border-end-end-radius:5px}
 .m.a.err{border-color:#7f2a2a;color:#fecaca}
-.m .att{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.tag{font-size:12px;background:#0003;border-radius:8px;padding:3px 8px}
 .row{display:flex;align-items:center;gap:10px}
 .spin{width:16px;height:16px;border:2px solid #475569;border-top-color:var(--acc2);border-radius:50%;animation:s 1s linear infinite;flex:none}
 @keyframes s{to{transform:rotate(360deg)}}
-.m a.dl{display:inline-block;margin-top:8px;margin-inline-end:8px;background:var(--ok);color:#06281c;padding:9px 14px;border-radius:11px;font-weight:700;text-decoration:none}
+.m a.dl{display:inline-block;margin-top:8px;margin-inline-end:8px;background:var(--ok);color:#06281c;padding:8px 14px;border-radius:11px;font-weight:700;text-decoration:none}
 .m a.lk{color:#93c5fd;font-size:13px}
-.bar2{height:5px;background:#0006;border-radius:5px;margin-top:9px;overflow:hidden}.bar2 i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));width:5%;transition:width .6s}
-.sugg{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px}
-.sugg button{background:var(--panel);border:1px solid var(--line);color:var(--mut);padding:8px 12px;border-radius:20px;font:13px inherit;cursor:pointer}
-#chips{display:flex;gap:8px;overflow-x:auto;padding:0 14px}
-.chip{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px;font-size:12px;white-space:nowrap}
-.chip img{width:30px;height:30px;object-fit:cover;border-radius:7px}.chip b{width:30px;height:30px;display:grid;place-items:center;background:#0004;border-radius:7px;font-size:15px}
+.bar2{height:5px;background:#0006;border-radius:5px;margin-top:9px;overflow:hidden}
+.bar2 i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));width:5%;transition:width .6s}
+
+#quotaBanner{
+  display:none;margin:0 14px 8px;padding:10px 12px;border-radius:12px;
+  background:#451a03aa;border:1px solid #f59e0b88;color:#fde68a;font-size:12.5px;
+  align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap
+}
+#quotaBanner button{border:0;border-radius:9px;padding:6px 11px;background:var(--acc2);color:#06121e;font:700 12px inherit;cursor:pointer}
+
+.sugg{display:flex;flex-wrap:wrap;gap:7px;padding:0 14px 8px}
+.sugg button{background:var(--panel);border:1px solid var(--line);color:var(--mut);padding:7px 11px;border-radius:20px;font:12.5px inherit;cursor:pointer}
+.sugg button:hover{border-color:var(--acc);color:var(--tx)}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:0 14px 6px}
+.chip{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:5px 8px;font-size:12px;white-space:nowrap}
+.chip img{width:28px;height:28px;object-fit:cover;border-radius:7px}
+.chip b{width:28px;height:28px;display:grid;place-items:center;background:#0004;border-radius:7px;font-size:14px}
 .chip button{border:0;background:none;color:var(--mut);cursor:pointer;font-size:15px}
-.comp{display:flex;align-items:flex-end;gap:8px;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
-.comp textarea{flex:1;resize:none;max-height:130px;min-height:46px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#0a1020;color:var(--tx);font:15px/1.7 inherit;outline:none}
+.comp{display:flex;align-items:flex-end;gap:8px;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.comp textarea{flex:1;resize:none;max-height:130px;min-height:44px;padding:11px 13px;border-radius:13px;border:1px solid var(--line);background:#0a1020;color:var(--tx);font:14.5px/1.65 inherit;outline:none}
 .comp textarea:focus{border-color:var(--acc)}
-.ib{width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--tx);font-size:19px;cursor:pointer;flex:none}
-.ib.go{background:linear-gradient(135deg,var(--acc),#5b8cff);border:0}.ib:disabled{opacity:.45}
-#mode{display:flex;gap:6px;padding:0 14px 8px}
-#mode button{background:var(--panel);border:1px solid var(--line);color:var(--mut);padding:6px 12px;border-radius:20px;font:600 12px inherit;cursor:pointer}
+.ib{width:44px;height:44px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--tx);font-size:18px;cursor:pointer;flex:none}
+.ib.go{background:linear-gradient(135deg,var(--acc),#5b8cff);border:0}
+.ib:disabled{opacity:.42}
+#mode{display:flex;gap:6px;padding:0 14px 7px;flex-wrap:wrap}
+#mode button{background:var(--panel);border:1px solid var(--line);color:var(--mut);padding:5px 11px;border-radius:20px;font:700 11.5px inherit;cursor:pointer}
 #mode button.on{background:#7c5cff26;border-color:var(--acc);color:#fff}
 .pbox{margin-top:10px;background:#0a1020;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:12px;line-height:1.7;max-height:150px;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap;color:#b6c2dc}
-.m textarea{width:100%;min-height:90px;margin-top:8px;background:#0a1020;border:1px solid var(--line);border-radius:12px;color:var(--tx);padding:10px;font:13px/1.6 monospace;direction:ltr}
-.mini{border:0;border-radius:10px;padding:8px 13px;font:700 13px inherit;background:var(--acc);color:#fff;cursor:pointer;margin-top:8px;margin-inline-end:6px}.mini.g{background:var(--panel);border:1px solid var(--line)}
-@media(max-width:860px){body{height:auto;min-height:100%}main{grid-template-columns:1fr;padding:10px;gap:10px}.chat{min-height:62vh}#msgs{max-height:none}header .seg button{padding:6px 8px}header small{display:none}}
+.mini{border:0;border-radius:10px;padding:7px 12px;font:700 12.5px inherit;background:var(--acc);color:#fff;cursor:pointer;margin-top:8px;margin-inline-end:6px}
+.mini.g{background:var(--panel);border:1px solid var(--line)}
+
+/* Modals */
+.modalWrap{position:fixed;inset:0;background:#020617bb;backdrop-filter:blur(8px);display:none;place-items:center;padding:16px;z-index:100}
+.modalWrap.open{display:grid}
+.modal{width:100%;max-width:540px;max-height:85vh;background:var(--panel);border:1px solid var(--line);border-radius:20px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px #000b}
+.modalHead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.modalHead h2{margin:0;font-size:15px}
+.modalBody{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.projRow{background:#0a1020;border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.projRow.cur{border-color:var(--acc2)}
+.projMeta h3{margin:0 0 4px;font-size:13.5px}
+.projMeta p{margin:0;font-size:11.5px;color:var(--mut)}
+.projAct{display:flex;gap:6px;flex:none}
+.projAct button{border:1px solid var(--line);background:var(--panel2);color:var(--tx);border-radius:9px;padding:6px 10px;font:700 11.5px inherit;cursor:pointer}
+.projAct button.go{background:var(--acc);border-color:transparent}
+.projAct button.del{color:var(--bad);border-color:#7f1d1d}
+
+@media(max-width:860px){
+  body{height:auto;min-height:100%}
+  main{grid-template-columns:1fr;padding:10px;gap:10px}
+  .chat{min-height:60vh}
+  #msgs{max-height:none}
+  header small{display:none}
+}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">🎬</div>
-  <h1>استوديو الفيديو<small>تكلّم مع الذكاء الاصطناعي لينتج لك الفيديو</small></h1>
+  <div>
+    <h1>استوديو الفيديو</h1>
+    <small>مونتاج مقسم 15 ثانية وإخراج بالذكاء الاصطناعي</small>
+  </div>
   <div class="sp"></div>
+  <span class="syncBadge" id="syncBadge" title="حالة الحفظ والمزامنة">💾 محفوظ محليًا</span>
+  <button class="ghost acc" id="authBtn" title="تسجيل الدخول لحفظ المشاريع في السحابة">☁️ دخول Google</button>
+  <button class="ghost" id="projectsBtn" title="مشاريعي المحفوظة">📁 المشاريع</button>
   <div class="seg" id="fmt"><button data-f="9:16" class="on">9:16</button><button data-f="16:9">16:9</button><button data-f="1:1">1:1</button></div>
-  <button class="ghost" id="newBtn" title="مشروع جديد">＋ جديد</button>
+  <button class="ghost" id="newBtn" title="بدء مشروع جديد">＋ جديد</button>
 </header>
+
 <main>
   <section class="card prev">
-    <div id="box"><div id="stage"><div id="empty">المعاينة ستظهر هنا<br>اكتب فكرة الفيديو في المحادثة</div><button id="unmuteHint" type="button">🔇 اضغط لتفعيل الصوت</button></div></div>
-    <div class="bar"><button class="btn sec" id="replay" disabled title="إعادة التشغيل">↻</button><button class="btn sec" id="muteBtn" disabled title="كتم / تفعيل الصوت">🔊</button><button class="btn sec" id="studio" disabled title="تصدير مشروع Remotion Studio">🎛️</button><button class="btn" id="render" disabled>🎞️ إنتاج فيديو MP4</button></div>
+    <div id="box">
+      <div id="stage">
+        <div id="empty">المعاينة ستظهر هنا<br>ارفع مقطع فيديو أو اكتب فكرتك في المحادثة</div>
+        <button id="unmuteHint" type="button">🔇 اضغط لتفعيل الصوت</button>
+      </div>
+    </div>
+
+    <div class="segPanel">
+      <div class="segHead">
+        <div class="segNav">
+          <button class="nb" id="prevSegBtn" title="الرجوع للـ 15 ثانية السابقة" disabled>⬅️ رجوع</button>
+          <div class="segInfo" id="segInfo">الجزء 1 / 1 (0–15ث)</div>
+          <button class="nb pri" id="nextSegBtn" title="الانتقال للـ 15 ثانية التالية">التالي ➡️</button>
+        </div>
+        <div class="scopeTog" title="نطاق المعاينة">
+          <button id="scopeSeg" class="on" type="button">🎬 الجزء</button>
+          <button id="scopeFull" type="button">📽️ الكل</button>
+        </div>
+      </div>
+      <div class="segPills" id="segPills"></div>
+    </div>
+
+    <div class="scStrip" id="scStrip"></div>
+
+    <div class="bar">
+      <button class="btn sec" id="replay" disabled title="إعادة التشغيل">↻</button>
+      <button class="btn sec" id="muteBtn" disabled title="كتم / تفعيل الصوت">🔊</button>
+      <button class="btn sec" id="studio" disabled title="تصدير مشروع Remotion Studio">🎛️</button>
+      <button class="btn" id="render" disabled>🎞️ إنتاج الفيديو الكامل MP4</button>
+    </div>
   </section>
+
   <section class="card chat">
     <div id="msgs"></div>
+    <div id="quotaBanner">
+      <span>⚠️ انتهت حدود الذكاء الاصطناعي حاليًا. يمكنك الانتظار أو التبديل فورًا لوضع البرومبت المجاني.</span>
+      <button id="switchPromptBtn" type="button">📋 التبديل إلى وضع البرومبت</button>
+    </div>
     <div class="sugg" id="sugg"></div>
     <div id="chips"></div>
-    <div id="mode"><button data-m="gen" class="on">⚡ إنتاج مباشر</button><button data-m="prompt">📋 وضع البرومبت</button><button data-m="paste">📥 لصق رد AI</button></div>
+    <div id="mode">
+      <button data-m="gen" class="on">⚡ إنتاج مباشر</button>
+      <button data-m="prompt">📋 وضع البرومبت</button>
+      <button data-m="paste">📥 لصق رد AI</button>
+    </div>
     <div class="comp">
       <input type="file" id="file" accept="image/*,audio/*,video/*" multiple hidden>
+      <input type="file" id="sceneImgFile" accept="image/*" hidden>
       <button class="ib" id="attach" title="إرفاق صور أو صوت أو فيديو">📎</button>
-      <textarea id="inp" rows="1" maxlength="2000" placeholder="اكتب فكرة الفيديو أو طلب التعديل…"></textarea>
+      <textarea id="inp" rows="1" maxlength="2000" placeholder="اكتب فكرة الجزء الحالي أو طلب التعديل…"></textarea>
       <button class="ib go" id="send" title="إرسال">➤</button>
     </div>
   </section>
 </main>
+
+<!-- Projects Modal -->
+<div class="modalWrap" id="projModal">
+  <div class="modal">
+    <div class="modalHead">
+      <h2>📁 مشاريعي المحفوظة</h2>
+      <button class="ghost" id="closeProjModal" type="button">✕</button>
+    </div>
+    <div class="modalBody" id="projList"></div>
+  </div>
+</div>
+
+<!-- Confirm Modal (replaces native confirm/alert cleanly) -->
+<div class="modalWrap" id="confirmModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modalHead"><h2 id="confirmTitle">تأكيد</h2></div>
+    <div class="modalBody">
+      <p id="confirmText" style="margin:0;font-size:13.5px;line-height:1.7;color:var(--tx)"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+        <button class="ghost" id="confirmCancel" type="button">إلغاء</button>
+        <button class="ghost acc" id="confirmOk" type="button" style="background:var(--acc);color:#fff;border-color:transparent">تأكيد</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
-<script type="module">import {makeVideo, computeMusicVolume} from '/scenes.js';window.makeVideo=makeVideo;window.computeMusicVolume=computeMusicVolume;window.dispatchEvent(new Event('scenes-ready'));</script>
-<script>
-const $=id=>document.getElementById(id);
-const FM={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080]};
-const KEY='avf.v3';
-let st=JSON.parse(localStorage.getItem(KEY)||'null')||{};
-if(!st.sid){st.sid=(crypto.randomUUID?crypto.randomUUID():'s'+Date.now()+Math.random().toString(16).slice(2));st.fmt='9:16';st.spec=null;}
-let assets=[],busy=false,timers=[],mode='gen';
-const save=()=>localStorage.setItem(KEY,JSON.stringify({sid:st.sid,fmt:st.fmt,spec:st.spec}));
-const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-const icon={image:'🖼️',video:'🎞️',audio:'🎵'};
+<script type="module">
+import { makeVideo, computeMusicVolume } from '/scenes.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import {
+  getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc,
+  collection, query, where, getDocs, serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
-/* ---- messages ---- */
-function msg(role,text,cls=''){const d=document.createElement('div');d.className='m '+role+' '+cls;d.textContent=text;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
-function working(text){const d=msg('a','');d.innerHTML='<div class="row"><div class="spin"></div><span></span></div><div class="bar2"><i></i></div>';d.querySelector('span').textContent=text;return d}
-function setWork(d,text,pct){d.querySelector('span').textContent=text;if(pct)d.querySelector('i').style.width=pct+'%';$('msgs').scrollTop=1e9}
-function suggestions(){const s=$('sugg');s.innerHTML='';if(st.spec||busy)return;(assets.some(a=>a.kind==='video')?['منتج هذه اللقطات مونتاجًا سينمائيًا احترافيًا مع مؤثرات وموسيقى','اختر أفضل اللحظات في فيديو قصير مشوّق مع ترجمة']:['إعلان لمنتج قهوة فاخرة','فيديو تعريفي عن شركتي بألوان زرقاء','تهنئة بعيد ميلاد مع صورة أرفقها']).forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('inp').value=t;$('inp').focus()};s.appendChild(b)})}
+window.makeVideo = makeVideo;
+window.computeMusicVolume = computeMusicVolume;
 
-/* ---- preview (same templates as the final render) ---- */
-let player=null,userMuted=false;
-function fit(){const [w,hh]=FM[st.fmt],box=$('box');const maxH=innerWidth<=860?Math.min(innerHeight*.48,520):Math.max(260,box.clientHeight-4);const W=Math.min(box.clientWidth-4,maxH*w/hh);const s=$('stage');s.style.width=W+'px';s.style.height=(W*hh/w)+'px';const f=s.querySelector('.pv');if(f){f.style.width=w+'px';f.style.height=hh+'px';f.style.transform=`scale(${W/w})`}}
-const assetUrl=p=>`/api/assets/${st.sid}/${String(p).replace(/^assets\//,'')}`;
-function startPlayer(host,spec){const R=window.React,e=R.createElement,fps=30;const [w,hh]=FM[spec.format]||FM['9:16'];
-  const total=Math.max(1,spec.scenes.reduce((a,s)=>a+Math.round((s.duration||4)*fps),0));const FC=R.createContext(0);
-  const vids=new Set();let frame=0,last=performance.now(),playing=true,shown=-1,raf,blockedSound=false;
-  const showHint=v=>{$('unmuteHint').style.display=v?'block':'none'};
-  const syncVid=(v,vol,rate,target)=>{if(!v)return;const effVol=userMuted?0:Math.min(1,Math.max(0,vol));v.volume=effVol;v.muted=userMuted||effVol<=0.001||blockedSound;v.playbackRate=rate||1;
-    if(v.readyState>=1&&Math.abs(v.currentTime-target)>0.28){try{v.currentTime=target}catch{}}
-    if(playing&&v.paused){v.play().catch(()=>{if(!v.muted){blockedSound=true;v.muted=true;showHint(true);v.play().catch(()=>{})}})}
-    else if(!playing&&!v.paused){v.pause()}};
-  const env={useFrame:()=>R.useContext(FC),useCfg:()=>({fps,width:w,height:hh,durationInFrames:total}),
-    Sequence:({from,durationInFrames,children})=>{const f=R.useContext(FC);return f<from||f>=from+durationInFrames?null:e(FC.Provider,{value:f-from},children)},
-    Audio:()=>null,Img:p=>e('img',{src:assetUrl(p.src),style:p.style}),
-    Video:p=>{const f=R.useContext(FC),ref=R.useRef();const vol=p.volume!==undefined?p.volume:1;const rate=p.rate||1;const target=(p.from||0)+(f/fps)*rate;
-      R.useEffect(()=>{const v=ref.current;if(!v)return;const rec={v,vol,rate};vids.add(rec);
-        const onMeta=()=>{try{v.currentTime=target}catch{};syncVid(v,vol,rate,target)};
-        v.addEventListener('loadedmetadata',onMeta);if(v.readyState>=1)onMeta();
-        return()=>{v.removeEventListener('loadedmetadata',onMeta);v.pause();vids.delete(rec)}},[p.src,p.from]);
-      R.useEffect(()=>{const v=ref.current;if(!v)return;for(const rec of vids)if(rec.v===v){rec.vol=vol;rec.rate=rate}syncVid(v,vol,rate,target)},[f,vol,rate]);
-      return e('video',{ref,src:assetUrl(p.src),playsInline:true,preload:'auto',style:p.style})}};
-  const V=window.makeVideo(R,env),root=ReactDOM.createRoot(host);
-  const mkA=(src,v)=>{const a=new Audio(src);a.preload='auto';a.volume=userMuted?0:Math.min(1,Math.max(0,v));return a};
-  const nar=spec.narration&&mkA(assetUrl(spec.narration.src),spec.narration.volume??1);
-  const mus=spec.music&&mkA(assetUrl(spec.music.src),spec.music.volume??0.25);
-  const sfx=(spec.sfx||[]).map(x=>({at:x.at,vol:x.volume??0.24,a:mkA('/api/sfx/'+x.kind+'.wav',x.volume??0.24)}));let prevT=0;
-  const playA=(a)=>{if(!a||!playing)return;a.muted=userMuted;a.play().catch(()=>{showHint(true)})};
-  const restartAudio=()=>{if(nar){nar.currentTime=spec.narration.from||0;nar.volume=userMuted?0:(spec.narration.volume??1);playA(nar)}
-    if(mus){mus.currentTime=0;mus.volume=userMuted?0:(window.computeMusicVolume?window.computeMusicVolume(spec,0,fps,total):(spec.music.volume??0.25));playA(mus)}prevT=0};
-  const unmuteAll=()=>{blockedSound=false;showHint(false);if(userMuted){userMuted=false;$('muteBtn').textContent='🔊'}
-    vids.forEach(r=>{r.v.muted=r.vol<=0.001;r.v.volume=Math.min(1,Math.max(0,r.vol));if(playing&&r.v.paused)r.v.play().catch(()=>{})});
-    [nar,mus].forEach(a=>{if(a){a.muted=false;if(playing&&a.paused)a.play().catch(()=>{})}})};
-  $('unmuteHint').onclick=e=>{e.stopPropagation();unmuteAll()};
-  restartAudio();
-  const tick=t=>{if(playing){frame+=(t-last)*fps/1000;if(frame>=total){frame=0;restartAudio()}const nt=frame/fps;
-    if(mus&&!userMuted&&window.computeMusicVolume)mus.volume=Math.min(1,Math.max(0,window.computeMusicVolume(spec,frame,fps,total)));
-    sfx.forEach(x=>{if(prevT<=x.at&&nt>x.at&&nt-x.at<.5){x.a.currentTime=0;x.a.volume=userMuted?0:x.vol;x.a.muted=userMuted;x.a.play().catch(()=>{})}});prevT=nt}
-    last=t;const fl=Math.floor(frame);if(fl!==shown){shown=fl;root.render(e(FC.Provider,{value:fl},e(V,{spec})))}raf=requestAnimationFrame(tick)};
-  raf=requestAnimationFrame(tick);
-  host.onclick=()=>{if(blockedSound){unmuteAll();return}playing=!playing;
-    vids.forEach(r=>playing?r.v.play().catch(()=>{}):r.v.pause());
-    [nar,mus].forEach(a=>a&&(playing?a.play().catch(()=>{}):a.pause()))};
-  return {setMute(m){userMuted=m;$('muteBtn').textContent=m?'🔇':'🔊';if(!m)blockedSound=false;showHint(false);
-    vids.forEach(r=>{r.v.muted=m||r.vol<=0.001;r.v.volume=m?0:Math.min(1,Math.max(0,r.vol))});
-    if(nar){nar.muted=m;nar.volume=m?0:(spec.narration.volume??1)}
-    if(mus){mus.muted=m;mus.volume=m?0:(window.computeMusicVolume?window.computeMusicVolume(spec,frame,fps,total):(spec.music.volume??0.25))}},
-    stop(){cancelAnimationFrame(raf);showHint(false);vids.forEach(r=>r.v.pause());[nar,mus,...sfx.map(x=>x.a)].forEach(a=>a&&a.pause());try{root.unmount()}catch{}}}}
-function preview(){const s=$('stage');if(player){player.stop();player=null}s.querySelector('.pv')?.remove();
-  $('empty').style.display=st.spec?'none':'grid';$('render').disabled=!st.spec||busy;$('replay').disabled=!st.spec;$('studio').disabled=!st.spec;$('muteBtn').disabled=!st.spec;
-  if(!st.spec){fit();return}
-  if(!window.makeVideo||!window.React||!window.ReactDOM){addEventListener('scenes-ready',preview,{once:true});return}
-  const host=document.createElement('div');host.className='pv';s.appendChild(host);st.spec.format=st.fmt;player=startPlayer(host,st.spec);fit()}
-addEventListener('resize',fit);
+const $ = id => document.getElementById(id);
+const FM = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080] };
+const LOCAL_ACTIVE_KEY = 'avf.v4.active';
+const LOCAL_PROJS_KEY = 'avf.v4.projects';
+const SEG_SEC = 15;
+const icon = { image: '🖼️', video: '🎞️', audio: '🎵' };
+const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
-/* ---- polling ---- */
-function track(jobId,bubble,onDone){let t0=Date.now();const iv=setInterval(async()=>{try{
-  const r=await fetch('/api/status/'+jobId,{cache:'no-store'});const d=await r.json().catch(()=>({}));
-  if(r.status===404){clearInterval(iv);onDone({stage:'failed',error:d.error||'فُقدت المهمة.'});return}
-  if(!d.success)return;
-  const s=Math.floor((Date.now()-t0)/1000);setWork(bubble,`${d.message||'جارٍ العمل…'} (${Math.floor(s/60)}:${String(s%60).padStart(2,'0')})`,{gemini:15,gemini_retry:15,upload:20,dispatch:30,queued:35,checkout:42,setup:50,install:60,check:70,render:85,upload_result:95}[d.stage]);
-  if(d.terminal){clearInterval(iv);onDone(d)}}catch{}},2500);timers.push(iv)}
-function lock(v){busy=v;$('send').disabled=v;$('attach').disabled=v;$('render').disabled=v||!st.spec;$('inp').disabled=v;if(!v)$('inp').focus();suggestions()}
+/* ---------- IndexedDB for resilient offline File/Blob recovery ---------- */
+const DB_NAME = 'avf-blobs';
+function openBlobDb() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('files')) req.result.createObjectStore('files'); };
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+async function idbPutBlob(key, blob, meta) {
+  try {
+    const db = await openBlobDb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction('files', 'readwrite');
+      tx.objectStore('files').put({ blob, meta }, key);
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch {}
+}
+async function idbGetBlob(key) {
+  try {
+    const db = await openBlobDb();
+    return await new Promise(res => {
+      const tx = db.transaction('files', 'readonly');
+      const r = tx.objectStore('files').get(key);
+      r.onsuccess = () => res(r.result || null);
+      r.onerror = () => res(null);
+    });
+  } catch { return null; }
+}
+async function idbDeletePrefix(prefix) {
+  try {
+    const db = await openBlobDb();
+    await new Promise(res => {
+      const tx = db.transaction('files', 'readwrite');
+      const st = tx.objectStore('files');
+      const cr = st.openCursor();
+      cr.onsuccess = e => {
+        const cur = e.target.result;
+        if (!cur) return;
+        if (String(cur.key).startsWith(prefix)) cur.delete();
+        cur.continue();
+      };
+      tx.oncomplete = res;
+      tx.onerror = res;
+    });
+  } catch {}
+}
 
-/* ---- send ---- */
-async function send(){const text=$('inp').value.trim();if(busy)return;if(text.length<2)return;
-  if(mode==='paste'){importHtml(text);$('inp').value='';return}
-  if(mode==='prompt'){return makePrompt(text)}
-  msg('u',text);$('inp').value='';$('inp').style.height='';lock(true);const b=working(st.spec?'جارٍ تعديل المشهد…':'جارٍ تصميم المشاهد…');
-  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,spec:st.spec,format:st.fmt})});
-    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||`الخادم لم يرد بشكل صحيح (HTTP ${r.status}). قد يكون نائمًا؛ انتظر دقيقة وأعد المحاولة.`);
-    track(d.jobId,b,j=>{b.remove();if(j.stage==='scene_ready'){st.spec=j.spec;save();preview();msg('a',j.message+' يمكنك طلب أي تعديل (ألوان، نص، ترتيب، مدة…) أو إرفاق ملفات، ثم اضغط «إنتاج فيديو MP4» عند الرضا.')}else msg('a','⚠️ '+(j.error||j.message),'err');lock(false)})
-  }catch(e){b.remove();msg('a','⚠️ '+e.message,'err');lock(false)}}
+/* ---------- Firebase Initialization & Error Handling ---------- */
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write'
+};
+let fbAuth = null, fbDb = null, fbUser = null;
+const cloudKnownProjects = new Set();
+const cloudKnownSegments = new Set();
 
-/* ---- prompt mode ---- */
-async function makePrompt(text){msg('u',text);$('inp').value='';$('inp').style.height='';
-  try{const r=await fetch('/api/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,spec:st.spec,format:st.fmt})});
-    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر تجهيز البرومبت.');
-    const m=msg('a','جهّزت لك البرومبت. انسخه والصقه في أقوى ذكاء اصطناعي عندك (Claude أو ChatGPT أو Gemini Pro)، ثم انسخ رده كاملًا (JSON) واضغط «📥 لصق رد AI» لأكمل المعاينة والرندر.'+(assets.length?'\nملاحظة: أرفق ملفاتك (الصور واللقطات) في ذلك الذكاء الاصطناعي أيضًا ليراها.':''));
-    const box=document.createElement('div');box.className='pbox';box.textContent=d.prompt;m.appendChild(box);
-    const c=document.createElement('button');c.className='mini';c.textContent='📋 نسخ البرومبت';c.onclick=async()=>{try{await navigator.clipboard.writeText(d.prompt)}catch{const t=document.createElement('textarea');t.value=d.prompt;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}c.textContent='✓ تم النسخ'};m.appendChild(c);
-    const g=document.createElement('button');g.className='mini g';g.textContent='📥 لصق الرد';g.onclick=()=>setMode('paste');m.appendChild(g);$('msgs').scrollTop=1e9;
-  }catch(e){msg('a','⚠️ '+e.message,'err')}}
-async function importHtml(text){const b=working('جارٍ قراءة الرد وتجهيز المشاهد…');
-  try{const r=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,text,format:st.fmt})});
-    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر قراءة الرد.');
-    st.spec=d.spec;save();preview();b.remove();msg('a','تم تطبيق المشاهد ✅ شاهد المعاينة (اضغط عليها للإيقاف/التشغيل). للتعديل اكتب طلبك هنا (إنتاج مباشر) أو ولّد برومبت تعديل، وعند الرضا اضغط «إنتاج فيديو MP4».');setMode('gen');
-  }catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}}
-function setMode(m){mode=m;document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x.dataset.m===m));
-  $('inp').placeholder={gen:'اكتب فكرة الفيديو أو طلب التعديل…',prompt:'اكتب فكرتك وسأجهّز لك برومبت قوي لتنسخه…',paste:'الصق هنا رد الذكاء الاصطناعي (JSON) ثم اضغط إرسال…'}[m];
-  $('inp').maxLength=m==='paste'?200000:2000;$('inp').focus()}
-document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+function handleFirestoreError(error, operationType, path) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: fbAuth?.currentUser?.uid,
+      email: fbAuth?.currentUser?.email,
+      emailVerified: fbAuth?.currentUser?.emailVerified,
+      isAnonymous: fbAuth?.currentUser?.isAnonymous,
+      providerInfo: fbAuth?.currentUser?.providerData?.map(p => ({
+        providerId: p.providerId, displayName: p.displayName, email: p.email
+      })) || []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
 
-/* ---- render ---- */
-async function render(){if(busy||!st.spec)return;lock(true);const b=working('بدء إنتاج الفيديو…');
-  try{const r=await fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,spec:st.spec,format:st.fmt})});
-    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر بدء الرندر.');
-    track(d.jobId,b,j=>{b.remove();if(j.stage==='completed'){const m=msg('a','🎉 الفيديو جاهز!');const a=document.createElement('a');a.className='dl';a.href='/api/download/'+d.jobId;a.textContent='⬇️ تحميل الفيديو';m.appendChild(document.createElement('br'));m.appendChild(a);if(j.actionsUrl){const l=document.createElement('a');l.className='lk';l.target='_blank';l.rel='noopener';l.href=j.actionsUrl;l.textContent='سجل GitHub';m.appendChild(l)}}
-      else{const m=msg('a','⚠️ '+(j.error||j.message),'err');if(j.actionsUrl){m.appendChild(document.createElement('br'));const l=document.createElement('a');l.className='lk';l.target='_blank';l.rel='noopener';l.href=j.actionsUrl;l.textContent='افتح سجل GitHub لمعرفة السبب';m.appendChild(l)}}lock(false)})
-  }catch(e){b.remove();msg('a','⚠️ '+e.message,'err');lock(false)}}
+async function initFirebase() {
+  try {
+    const cfg = await fetch('/firebase-config.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
+    if (!cfg || !cfg.apiKey || !cfg.projectId) return;
+    const app = initializeApp(cfg);
+    fbAuth = getAuth(app);
+    fbDb = getFirestore(app, cfg.firestoreDatabaseId);
 
-/* ---- thumbnails so the AI can see media ---- */
-function toJpg(src,w,h){const c=document.createElement('canvas');const k=Math.min(1,512/Math.max(w,h));c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.72)}
-function makeThumbs(f){return new Promise(res=>{const url=URL.createObjectURL(f);const done=v=>{URL.revokeObjectURL(url);res(v)};
-  if(f.type.startsWith('image/')){const i=new Image();i.onload=()=>{try{done([toJpg(i,i.naturalWidth,i.naturalHeight)])}catch{done([])}};i.onerror=()=>done([]);i.src=url;return}
-  if(f.type.startsWith('video/')){const v=document.createElement('video');v.muted=true;v.preload='auto';v.playsInline=true;const out=[];let idx=0,ts=[];
-    v.onloadedmetadata=()=>{const d=v.duration||1;ts=[.05,.16,.28,.42,.56,.70,.84,.94].map(x=>Math.min(Math.max(0,d-.05),d*x));v.currentTime=ts[0]};
-    v.onseeked=()=>{try{out.push(toJpg(v,v.videoWidth,v.videoHeight))}catch{}idx++;if(idx<ts.length)v.currentTime=ts[idx];else done(out)};
-    v.onerror=()=>done(out);setTimeout(()=>done(out),15000);v.src=url;return}
-  done([])})}
+    // Mandatory connection test
+    try {
+      await getDocFromServer(doc(fbDb, 'test', 'connection'));
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('the client is offline')) {
+        console.error('Please check your Firebase configuration (offline).');
+      }
+    }
 
-/* ---- uploads ---- */
-function mediaDuration(f){return new Promise(res=>{if(!/^(audio|video)\//.test(f.type))return res(null);const el=document.createElement(f.type.startsWith('audio')?'audio':'video');el.preload='metadata';el.onloadedmetadata=()=>{res(isFinite(el.duration)?el.duration:null);URL.revokeObjectURL(el.src)};el.onerror=()=>res(null);el.src=URL.createObjectURL(f)})}
-async function upload(files){for(const f of files){if(f.size>100*1024*1024){msg('a','⚠️ «'+f.name+'» أكبر من 100 ميغابايت. اضغطه أو اختصره ثم أعد الرفع.','err');continue}
-  const b=working('رفع '+f.name+'…');try{const dur=await mediaDuration(f);
-    const r=await fetch(`/api/upload?sid=${st.sid}&name=${encodeURIComponent(f.name)}${dur?'&duration='+dur:''}`,{method:'POST',headers:{'x-file-type':f.type||'application/octet-stream','Content-Type':'application/octet-stream'},body:f});
-    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'فشل الرفع');assets.push(d.asset);chips();setWork(b,'تحليل محتوى الملف…');const fr=await makeThumbs(f);if(fr.length)await fetch('/api/thumbs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,name:d.asset.name,frames:fr})}).catch(()=>{});b.remove();
-    {msg('a',`تم رفع «${f.name}» ${icon[d.asset.kind]}. `+(d.asset.kind==='video'?'اكتب مثلًا: «منتج هذه اللقطات مونتاجًا سينمائيًا مع مؤثرات وموسيقى». سيشاهدها Gemini فعليًا ويقصّ أفضل اللحظات.':d.asset.kind==='audio'?'إن كان تعليقًا صوتيًا اطلب: «منتج فيديو على هذا التعليق مع ترجمة ولقطات مناسبة»، وإن كان موسيقى اطلب استخدامها كخلفية.':'اطلب استخدامها في الفيديو.'));suggestions()}}
-  catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}}}
-function chips(){const c=$('chips');c.innerHTML='';assets.forEach(a=>{const d=document.createElement('div');d.className='chip';
-  d.innerHTML=(a.kind==='image'?`<img src="/api/assets/${st.sid}/${a.name}" alt="">`:`<b>${icon[a.kind]}</b>`)+`<span>${esc(a.original.slice(0,18))}</span>`;
-  const x=document.createElement('button');x.textContent='✕';x.onclick=async()=>{await fetch(`/api/assets/${st.sid}/${a.name}`,{method:'DELETE'});assets=assets.filter(z=>z!==a);chips()};d.appendChild(x);c.appendChild(d)})}
+    onAuthStateChanged(fbAuth, async user => {
+      fbUser = user;
+      updateAuthUI();
+      if (user) {
+        await syncProjectToCloud();
+      }
+    });
+  } catch (e) {
+    console.warn('Firebase init skipped:', e?.message || e);
+  }
+}
 
-/* ---- ui ---- */
-$('studio').onclick=async()=>{if(!st.spec)return;const b=working('تجهيز مشروع Remotion Studio…');try{const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,spec:st.spec,format:st.fmt})});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'تعذر التصدير')}
-  const url=URL.createObjectURL(await r.blob());b.remove();const m=msg('a','المشروع جاهز 🎛️ فكّ الضغط على كمبيوتر فيه Node، ثم: cd remotion ← npm install ← npm run studio. ستفتح واجهة Remotion Studio بمشروعك كاملًا.');const a=document.createElement('a');a.className='dl';a.href=url;a.download='remotion-studio-project.zip';a.textContent='⬇️ تحميل المشروع';m.appendChild(document.createElement('br'));m.appendChild(a)}catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}};
-$('send').onclick=send;$('render').onclick=render;$('replay').onclick=preview;$('muteBtn').onclick=()=>{if(player)player.setMute(!userMuted)};
-$('attach').onclick=()=>$('file').click();$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';upload(fs)};
-$('inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&innerWidth>860){e.preventDefault();send()}});
-$('inp').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(130,e.target.scrollHeight)+'px'});
-document.querySelectorAll('#fmt button').forEach(b=>b.onclick=()=>{st.fmt=b.dataset.f;document.querySelectorAll('#fmt button').forEach(x=>x.classList.toggle('on',x===b));save();preview();if(st.spec){st.spec.format=st.fmt;save()}});
-$('newBtn').onclick=()=>{if(busy||!confirm('بدء مشروع جديد؟ سيُمسح المشهد الحالي والملفات المرفوعة.'))return;localStorage.removeItem(KEY);location.reload()};
-(async()=>{document.querySelectorAll('#fmt button').forEach(x=>x.classList.toggle('on',x.dataset.f===st.fmt));
-  msg('a','أهلًا! 👋 صِف لي الفيديو الذي تريده وسأصمّم لك مشهدًا فورًا. يمكنك إرفاق صور أو مقاطع صوتية أو فيديو بزر 📎، وبعدها اطلب أي تعديل حتى يعجبك، ثم اضغط «إنتاج فيديو MP4».');
-  try{const r=await fetch('/api/session/'+st.sid);const d=await r.json();if(d.success){assets=d.assets;chips()}}catch{}
-  save();preview();suggestions()})();
+function updateAuthUI() {
+  const b = $('authBtn');
+  if (!fbAuth) { b.style.display = 'none'; return; }
+  b.style.display = 'inline-flex';
+  if (fbUser) {
+    const nm = (fbUser.displayName || fbUser.email || 'حسابك').split(' ')[0];
+    b.textContent = `👤 ${nm} (خروج)`;
+    b.title = `مسجّل كـ ${fbUser.email || nm} — اضغط لتسجيل الخروج`;
+  } else {
+    b.textContent = '☁️ دخول Google';
+    b.title = 'تسجيل الدخول بحساب Google لمزامنة مشاريعك عبر الأجهزة';
+  }
+}
+
+/* ---------- Project & Segment State ---------- */
+function newSid() {
+  return (crypto.randomUUID ? crypto.randomUUID() : 's' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+}
+function newProjId() {
+  return 'proj_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+function makeDefaultSegments(totalSec = 15) {
+  const n = Math.max(1, Math.min(200, Math.ceil((totalSec || 15) / SEG_SEC)));
+  const segs = [];
+  for (let i = 0; i < n; i++) {
+    const startSec = i * SEG_SEC;
+    const endSec = i === n - 1 && totalSec > 0 ? Math.max(startSec + 1, Math.round(totalSec * 10) / 10) : (i + 1) * SEG_SEC;
+    segs.push({ index: i, startSec, endSec, status: 'pending', spec: null, sceneImages: {} });
+  }
+  return segs;
+}
+function createFreshProject() {
+  return {
+    projectId: newProjId(),
+    sid: newSid(),
+    title: 'مشروع جديد',
+    fmt: '9:16',
+    currentSegment: 0,
+    sourceDuration: 0,
+    segments: makeDefaultSegments(15),
+    assets: [],
+    chatLog: []
+  };
+}
+
+let st = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOCAL_ACTIVE_KEY) || 'null');
+    if (raw && raw.projectId && raw.sid && Array.isArray(raw.segments) && raw.segments.length) return raw;
+  } catch {}
+  return createFreshProject();
+})();
+
+let assets = Array.isArray(st.assets) ? st.assets : [];
+let busy = false, mode = 'gen', previewScope = 'segment', pendingSceneIdx = null;
+let cloudTimer = null;
+
+const curSeg = () => st.segments[Math.min(st.currentSegment, st.segments.length - 1)] || st.segments[0];
+const activeSpec = () => previewScope === 'full' ? mergeSegmentsSpec() : curSeg()?.spec || null;
+
+/* ---------- Strip undefined before Firestore writes ---------- */
+function cleanFirestoreVal(v) {
+  if (v === undefined || typeof v === 'function') return undefined;
+  if (v === null || typeof v !== 'object') return Number.isNaN(v) ? 0 : v;
+  if (Array.isArray(v)) return v.map(cleanFirestoreVal).filter(x => x !== undefined);
+  const out = {};
+  for (const [k, val] of Object.entries(v)) {
+    const c = cleanFirestoreVal(val);
+    if (c !== undefined) out[k] = c;
+  }
+  return out;
+}
+
+/* ---------- Persistence: Local Immediate + Cloud Debounced ---------- */
+function setSyncBadge(state, text) {
+  const b = $('syncBadge');
+  b.className = 'syncBadge' + (state ? ' ' + state : '');
+  b.textContent = text;
+}
+
+function saveLocal() {
+  st.assets = assets.map(a => ({ name: a.name, kind: a.kind, original: a.original, size: a.size || 0, duration: a.duration || 0 }));
+  st.updatedAtMs = Date.now();
+  try { localStorage.setItem(LOCAL_ACTIVE_KEY, JSON.stringify(st)); } catch {}
+  try {
+    const map = JSON.parse(localStorage.getItem(LOCAL_PROJS_KEY) || '{}');
+    map[st.projectId] = st;
+    localStorage.setItem(LOCAL_PROJS_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function scheduleCloudSync() {
+  saveLocal();
+  if (!fbUser || !fbDb) {
+    setSyncBadge('', navigator.onLine ? '💾 محفوظ محليًا' : '📴 محفوظ دون إنترنت');
+    return;
+  }
+  if (!navigator.onLine) {
+    setSyncBadge('warn', '📴 محفوظ محليًا (بانتظار الإنترنت)');
+    return;
+  }
+  setSyncBadge('', '☁️ جارٍ المزامنة…');
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => { syncProjectToCloud(); }, 650);
+}
+
+async function syncSegmentToCloud(seg) {
+  if (!fbUser || !fbDb || !navigator.onLine || !seg) return;
+  if (!cloudKnownProjects.has(st.projectId)) {
+    await syncProjectToCloud();
+    return;
+  }
+  const segId = 'seg-' + seg.index;
+  const path = `projects/${st.projectId}/segments/${segId}`;
+  const segRef = doc(fbDb, 'projects', st.projectId, 'segments', segId);
+  const startSec = Math.max(0, Math.min(3600, Number(seg.startSec) || 0));
+  const endSec = Math.max(startSec, Math.min(3600, Number(seg.endSec) || 15));
+  const payload = {
+    startSec,
+    endSec,
+    status: ['pending', 'draft', 'done'].includes(seg.status) ? seg.status : 'pending',
+    spec: seg.spec ? cleanFirestoreVal(seg.spec) : {},
+    sceneImages: cleanFirestoreVal(seg.sceneImages || {}),
+    updatedAt: serverTimestamp()
+  };
+  const key = `${st.projectId}:${segId}`;
+  try {
+    if (cloudKnownSegments.has(key)) {
+      await updateDoc(segRef, payload);
+    } else {
+      const snap = await getDoc(segRef);
+      if (snap.exists()) {
+        cloudKnownSegments.add(key);
+        await updateDoc(segRef, payload);
+      } else {
+        await setDoc(segRef, { ownerId: fbUser.uid, index: Math.trunc(seg.index), ...payload });
+        cloudKnownSegments.add(key);
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+async function syncProjectToCloud() {
+  if (!fbUser || !fbDb || !navigator.onLine) return;
+  const path = `projects/${st.projectId}`;
+  const projRef = doc(fbDb, 'projects', st.projectId);
+  const cleanAssets = assets.slice(0, 24).map(a => cleanFirestoreVal({
+    name: String(a.name || ''),
+    kind: String(a.kind || 'image'),
+    original: String(a.original || a.name || '').slice(0, 80),
+    size: Number(a.size) || 0,
+    duration: Number(a.duration) || 0
+  }));
+  const cleanChat = (st.chatLog || []).slice(-40).map(m => ({
+    role: m.role === 'u' ? 'u' : 'a',
+    text: String(m.text || '').slice(0, 600)
+  }));
+  const mutable = {
+    title: String(st.title || 'مشروع فيديو').slice(0, 140) || 'مشروع فيديو',
+    format: FM[st.fmt] ? st.fmt : '9:16',
+    currentSegment: Math.max(0, Math.min(200, Math.trunc(st.currentSegment || 0))),
+    totalSegments: Math.max(1, Math.min(200, st.segments.length)),
+    sourceDuration: Math.max(0, Math.min(3600, Number(st.sourceDuration) || 0)),
+    assets: cleanAssets,
+    chatLog: cleanChat,
+    updatedAt: serverTimestamp()
+  };
+  try {
+    if (cloudKnownProjects.has(st.projectId)) {
+      await updateDoc(projRef, mutable);
+    } else {
+      const snap = await getDoc(projRef);
+      if (snap.exists()) {
+        cloudKnownProjects.add(st.projectId);
+        await updateDoc(projRef, mutable);
+      } else {
+        await setDoc(projRef, {
+          ownerId: fbUser.uid,
+          sessionId: st.sid,
+          ...mutable,
+          createdAt: serverTimestamp()
+        });
+        cloudKnownProjects.add(st.projectId);
+      }
+    }
+    const seg = curSeg();
+    if (seg) await syncSegmentToCloud(seg);
+    setSyncBadge('ok', '☁️ متزامن ✓');
+  } catch (e) {
+    setSyncBadge('warn', '⚠️ خطأ مزامنة');
+    console.warn('Cloud sync failed:', e?.message || e);
+  }
+}
+
+window.addEventListener('online', () => { if (fbUser) syncProjectToCloud(); else setSyncBadge('', '💾 محفوظ محليًا'); });
+window.addEventListener('offline', () => setSyncBadge('warn', '📴 محفوظ دون إنترنت'));
+
+/* ---------- Merge All 15s Segments into One Continuous Spec ---------- */
+function mergeSegmentsSpec() {
+  const ready = st.segments.filter(s => s.spec && Array.isArray(s.spec.scenes) && s.spec.scenes.length > 0);
+  if (!ready.length) return null;
+  const first = ready[0].spec;
+  const scenes = [], captions = [], sfx = [];
+  let offset = 0;
+  for (const seg of ready) {
+    const sp = seg.spec;
+    let segDur = 0;
+    for (const sc of sp.scenes) {
+      scenes.push(sc);
+      segDur += Number(sc.duration || 4);
+    }
+    for (const c of (sp.captions || [])) {
+      captions.push({ ...c, from: Math.round((c.from + offset) * 100) / 100, to: Math.round((c.to + offset) * 100) / 100 });
+    }
+    for (const x of (sp.sfx || [])) {
+      sfx.push({ ...x, at: Math.round((x.at + offset) * 100) / 100 });
+    }
+    offset += segDur;
+  }
+  const music = ready.map(s => s.spec.music).find(Boolean);
+  const narration = ready.map(s => s.spec.narration).find(Boolean);
+  const overlay = first.overlay ? { ...first.overlay } : undefined;
+  if (overlay && overlay.badge) delete overlay.badge;
+  return {
+    format: st.fmt,
+    theme: first.theme || { bg1: '#070b14', bg2: '#0f1626', accent: '#22d3ee', accent2: '#7c5cff', text: '#eef2fb' },
+    grade: first.grade,
+    captionStyle: first.captionStyle,
+    ...(overlay ? { overlay } : {}),
+    ...(music ? { music } : {}),
+    ...(narration ? { narration } : {}),
+    captions,
+    sfx,
+    scenes
+  };
+}
+
+/* ---------- Custom Confirm Dialog ---------- */
+function askConfirm(title, text) {
+  return new Promise(res => {
+    $('confirmTitle').textContent = title;
+    $('confirmText').textContent = text;
+    $('confirmModal').classList.add('open');
+    const cleanup = ans => {
+      $('confirmModal').classList.remove('open');
+      $('confirmOk').onclick = null;
+      $('confirmCancel').onclick = null;
+      res(ans);
+    };
+    $('confirmOk').onclick = () => cleanup(true);
+    $('confirmCancel').onclick = () => cleanup(false);
+  });
+}
+
+/* ---------- Messages ---------- */
+function pushChatLog(role, text) {
+  if (!text) return;
+  st.chatLog = [...(st.chatLog || []), { role, text: String(text).slice(0, 600) }].slice(-40);
+  if (role === 'u' && (st.title === 'مشروع جديد' || !st.title)) {
+    st.title = String(text).replace(/\s+/g, ' ').trim().slice(0, 60) || st.title;
+  }
+  scheduleCloudSync();
+}
+function renderMsg(role, text, cls = '', record = true) {
+  const d = document.createElement('div');
+  d.className = 'm ' + role + ' ' + cls;
+  d.textContent = text;
+  $('msgs').appendChild(d);
+  $('msgs').scrollTop = 1e9;
+  if (record && !cls.includes('transient')) pushChatLog(role, text);
+  return d;
+}
+function restoreChatLog() {
+  $('msgs').innerHTML = '';
+  if (!st.chatLog || !st.chatLog.length) {
+    renderMsg('a', 'أهلًا! 👋 ارفع مقطع الفيديو وسيُقسّم تلقائيًا إلى أجزاء كل منها 15 ثانية لتعديل كل جزء بدقة، أو اكتب فكرة موشن جرافيك من الصفر.', 'transient', false);
+    return;
+  }
+  for (const m of st.chatLog) {
+    renderMsg(m.role, m.text, '', false);
+  }
+}
+function working(text) {
+  const d = renderMsg('a', '', 'transient', false);
+  d.innerHTML = '<div class="row"><div class="spin"></div><span></span></div><div class="bar2"><i></i></div>';
+  d.querySelector('span').textContent = text;
+  return d;
+}
+function setWork(d, text, pct) {
+  d.querySelector('span').textContent = text;
+  if (pct) d.querySelector('i').style.width = pct + '%';
+  $('msgs').scrollTop = 1e9;
+}
+function suggestions() {
+  const s = $('sugg'); s.innerHTML = '';
+  const seg = curSeg();
+  if (seg?.spec || busy) return;
+  const rangeTxt = `(${Math.round(seg.startSec)}–${Math.round(seg.endSec)}ث)`;
+  const list = assets.some(a => a.kind === 'video')
+    ? [`منتج هذا الجزء ${rangeTxt} مونتاجًا سينمائيًا مع الحفاظ على الصوت الأصلي`, `اختصر أفضل لحظات هذا الجزء ${rangeTxt} بإيقاع سريع وجذاب`]
+    : ['إعلان لمنتج تقني بألوان المنصة الحديثة', 'فيديو تعريفي عن مشروعي برسومات فيكتور وحركة سلسة', 'إنفوجرافيك إحصائي من 4 مشاهد قوية'];
+  list.forEach(t => {
+    const b = document.createElement('button');
+    b.textContent = t;
+    b.onclick = () => { $('inp').value = t; $('inp').focus(); };
+    s.appendChild(b);
+  });
+}
+
+/* ---------- Segment UI & Per-Scene Strip ---------- */
+function recomputeSegments(durationSec) {
+  if (!durationSec || !Number.isFinite(durationSec) || durationSec <= 0) return;
+  st.sourceDuration = Math.max(st.sourceDuration || 0, Math.round(durationSec * 10) / 10);
+  const n = Math.max(1, Math.min(200, Math.ceil(st.sourceDuration / SEG_SEC)));
+  const prev = new Map(st.segments.map(s => [s.index, s]));
+  const next = [];
+  for (let i = 0; i < n; i++) {
+    const startSec = i * SEG_SEC;
+    const endSec = i === n - 1 ? Math.max(startSec + 1, st.sourceDuration) : (i + 1) * SEG_SEC;
+    const old = prev.get(i);
+    next.push(old ? { ...old, startSec, endSec } : { index: i, startSec, endSec, status: 'pending', spec: null, sceneImages: {} });
+  }
+  st.segments = next;
+  if (st.currentSegment >= st.segments.length) st.currentSegment = st.segments.length - 1;
+}
+
+function renderSegmentBar() {
+  const seg = curSeg();
+  const total = st.segments.length;
+  $('segInfo').textContent = `الجزء ${seg.index + 1} / ${total} (${Math.round(seg.startSec)}–${Math.round(seg.endSec)}ث)`;
+  $('prevSegBtn').disabled = busy || st.currentSegment <= 0;
+  $('nextSegBtn').disabled = busy;
+  $('nextSegBtn').textContent = st.currentSegment >= total - 1 ? '＋ جزء 15ث تالٍ' : 'التالي ➡️';
+
+  $('scopeSeg').classList.toggle('on', previewScope === 'segment');
+  $('scopeFull').classList.toggle('on', previewScope === 'full');
+  const anyReady = st.segments.some(s => s.spec);
+  $('scopeFull').disabled = !anyReady;
+
+  const pills = $('segPills'); pills.innerHTML = '';
+  st.segments.forEach((s, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `segPill ${idx === st.currentSegment ? 'on' : ''} ${s.status}`;
+    b.innerHTML = `<span class="dot"></span><span>${idx + 1} (${Math.round(s.startSec)}–${Math.round(s.endSec)}ث)</span>`;
+    b.onclick = () => selectSegment(idx);
+    pills.appendChild(b);
+  });
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'segAdd';
+  addBtn.textContent = '＋ 15ث';
+  addBtn.onclick = addExtraSegment;
+  pills.appendChild(addBtn);
+
+  renderSceneStrip();
+}
+
+function renderSceneStrip() {
+  const strip = $('scStrip'); strip.innerHTML = '';
+  const seg = curSeg();
+  if (previewScope !== 'segment' || !seg?.spec?.scenes?.length) return;
+  let frameAcc = 0;
+  seg.spec.scenes.forEach((sc, idx) => {
+    const startFrame = frameAcc;
+    frameAcc += Math.max(1, Math.round((sc.duration || 4) * 30));
+    const card = document.createElement('div');
+    card.className = 'scCard';
+    const assigned = seg.sceneImages?.[String(idx)] || '';
+    const assetObj = assigned ? assets.find(a => `assets/${a.name}` === assigned) : null;
+
+    const top = document.createElement('div');
+    top.className = 'scTop';
+    top.innerHTML = `<span>المشهد ${idx + 1}</span><small>${Number(sc.duration || 4).toFixed(1)}ث</small>`;
+    card.appendChild(top);
+
+    if (assigned) {
+      const th = document.createElement('div');
+      th.className = 'scThumb';
+      const img = document.createElement('img');
+      img.src = assetUrl(assigned);
+      img.alt = '';
+      const nm = document.createElement('span');
+      nm.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--acc2)';
+      nm.textContent = assetObj?.original || 'صورة مرفقة';
+      const clr = document.createElement('button');
+      clr.className = 'scClr';
+      clr.type = 'button';
+      clr.textContent = '✕';
+      clr.title = 'إزالة صورة المشهد';
+      clr.onclick = e => {
+        e.stopPropagation();
+        delete seg.sceneImages[String(idx)];
+        scheduleCloudSync();
+        renderSceneStrip();
+      };
+      th.append(img, nm, clr);
+      card.appendChild(th);
+    }
+
+    const btn = document.createElement('button');
+    btn.className = 'scBtn';
+    btn.type = 'button';
+    btn.textContent = assigned ? '🔄 تغيير الصورة' : '🖼️ صورة للمشهد';
+    btn.onclick = e => {
+      e.stopPropagation();
+      pendingSceneIdx = idx;
+      $('sceneImgFile').click();
+    };
+    card.appendChild(btn);
+
+    card.onclick = () => {
+      if (player && player.seekTo) player.seekTo(startFrame);
+    };
+    strip.appendChild(card);
+  });
+}
+
+async function selectSegment(idx) {
+  if (busy || idx < 0 || idx >= st.segments.length) return;
+  st.currentSegment = idx;
+  previewScope = 'segment';
+  renderSegmentBar();
+  preview();
+  suggestions();
+  scheduleCloudSync();
+  await syncSegmentToCloud(curSeg());
+}
+
+function addExtraSegment() {
+  if (busy || st.segments.length >= 200) return;
+  const last = st.segments[st.segments.length - 1];
+  const startSec = last ? Math.round(last.endSec) : 0;
+  const endSec = startSec + SEG_SEC;
+  st.segments.push({ index: st.segments.length, startSec, endSec, status: 'pending', spec: null, sceneImages: {} });
+  selectSegment(st.segments.length - 1);
+}
+
+$('prevSegBtn').onclick = () => {
+  if (st.currentSegment > 0) selectSegment(st.currentSegment - 1);
+};
+$('nextSegBtn').onclick = async () => {
+  if (busy) return;
+  const cur = curSeg();
+  if (cur.spec && cur.status !== 'done') {
+    cur.status = 'done';
+    await syncSegmentToCloud(cur);
+  }
+  if (st.currentSegment >= st.segments.length - 1) {
+    addExtraSegment();
+    return;
+  }
+  await selectSegment(st.currentSegment + 1);
+  const nxt = curSeg();
+  if (!nxt.spec) {
+    renderMsg('a', `انتقلنا إلى الجزء ${nxt.index + 1} (${Math.round(nxt.startSec)}–${Math.round(nxt.endSec)}ث). اكتب توجيهك لهذا الجزء أو اختر من الاقتراحات لأنتجه لك.`);
+  }
+};
+$('scopeSeg').onclick = () => { previewScope = 'segment'; renderSegmentBar(); preview(); };
+$('scopeFull').onclick = () => { if (st.segments.some(s => s.spec)) { previewScope = 'full'; renderSegmentBar(); preview(); } };
+
+/* ---------- Live Preview Player ---------- */
+let player = null, userMuted = false;
+function fit() {
+  const [w, hh] = FM[st.fmt], box = $('box');
+  const maxH = innerWidth <= 860 ? Math.min(innerHeight * .44, 480) : Math.max(240, box.clientHeight - 4);
+  const W = Math.min(box.clientWidth - 4, maxH * w / hh);
+  const s = $('stage');
+  s.style.width = W + 'px';
+  s.style.height = (W * hh / w) + 'px';
+  const f = s.querySelector('.pv');
+  if (f) { f.style.width = w + 'px'; f.style.height = hh + 'px'; f.style.transform = `scale(${W / w})`; }
+}
+const assetUrl = p => `/api/assets/${st.sid}/${String(p).replace(/^assets\//, '')}`;
+
+function startPlayer(host, spec) {
+  const R = window.React, e = R.createElement, fps = 30;
+  const [w, hh] = FM[spec.format] || FM['9:16'];
+  const total = Math.max(1, spec.scenes.reduce((a, s) => a + Math.round((s.duration || 4) * fps), 0));
+  const FC = R.createContext(0);
+  const vids = new Set();
+  let frame = 0, last = performance.now(), playing = true, shown = -1, raf, blockedSound = false;
+  const showHint = v => { $('unmuteHint').style.display = v ? 'block' : 'none'; };
+  const syncVid = (v, vol, rate, target) => {
+    if (!v) return;
+    const effVol = userMuted ? 0 : Math.min(1, Math.max(0, vol));
+    v.volume = effVol;
+    v.muted = userMuted || effVol <= 0.001 || blockedSound;
+    v.playbackRate = rate || 1;
+    if (v.readyState >= 1 && Math.abs(v.currentTime - target) > 0.28) { try { v.currentTime = target; } catch {} }
+    if (playing && v.paused) {
+      v.play().catch(() => { if (!v.muted) { blockedSound = true; v.muted = true; showHint(true); v.play().catch(() => {}); } });
+    } else if (!playing && !v.paused) { v.pause(); }
+  };
+  const env = {
+    useFrame: () => R.useContext(FC),
+    useCfg: () => ({ fps, width: w, height: hh, durationInFrames: total }),
+    Sequence: ({ from, durationInFrames, children }) => {
+      const f = R.useContext(FC);
+      return f < from || f >= from + durationInFrames ? null : e(FC.Provider, { value: f - from }, children);
+    },
+    Audio: () => null,
+    Img: p => e('img', { src: assetUrl(p.src), style: p.style }),
+    Video: p => {
+      const f = R.useContext(FC), ref = R.useRef();
+      const vol = p.volume !== undefined ? p.volume : 1;
+      const rate = p.rate || 1;
+      const target = (p.from || 0) + (f / fps) * rate;
+      R.useEffect(() => {
+        const v = ref.current; if (!v) return;
+        const rec = { v, vol, rate }; vids.add(rec);
+        const onMeta = () => { try { v.currentTime = target; } catch {}; syncVid(v, vol, rate, target); };
+        v.addEventListener('loadedmetadata', onMeta);
+        if (v.readyState >= 1) onMeta();
+        return () => { v.removeEventListener('loadedmetadata', onMeta); v.pause(); vids.delete(rec); };
+      }, [p.src, p.from]);
+      R.useEffect(() => {
+        const v = ref.current; if (!v) return;
+        for (const rec of vids) if (rec.v === v) { rec.vol = vol; rec.rate = rate; }
+        syncVid(v, vol, rate, target);
+      }, [f, vol, rate]);
+      return e('video', { ref, src: assetUrl(p.src), playsInline: true, preload: 'auto', style: p.style });
+    }
+  };
+
+  const V = window.makeVideo(R, env), root = window.ReactDOM.createRoot(host);
+  const mkA = (src, v) => { const a = new Audio(src); a.preload = 'auto'; a.volume = userMuted ? 0 : Math.min(1, Math.max(0, v)); return a; };
+  const nar = spec.narration && mkA(assetUrl(spec.narration.src), spec.narration.volume ?? 1);
+  const mus = spec.music && mkA(assetUrl(spec.music.src), spec.music.volume ?? 0.25);
+  const sfx = (spec.sfx || []).map(x => ({ at: x.at, vol: x.volume ?? 0.24, a: mkA('/api/sfx/' + x.kind + '.wav', x.volume ?? 0.24) }));
+  let prevT = 0;
+  const playA = a => { if (!a || !playing) return; a.muted = userMuted; a.play().catch(() => { showHint(true); }); };
+  const restartAudio = (secOffset = 0) => {
+    if (nar) { nar.currentTime = (spec.narration.from || 0) + secOffset; nar.volume = userMuted ? 0 : (spec.narration.volume ?? 1); playA(nar); }
+    if (mus) { mus.currentTime = secOffset; mus.volume = userMuted ? 0 : (window.computeMusicVolume ? window.computeMusicVolume(spec, Math.round(secOffset * fps), fps, total) : (spec.music.volume ?? 0.25)); playA(mus); }
+    prevT = secOffset;
+  };
+  const unmuteAll = () => {
+    blockedSound = false; showHint(false);
+    if (userMuted) { userMuted = false; $('muteBtn').textContent = '🔊'; }
+    vids.forEach(r => { r.v.muted = r.vol <= 0.001; r.v.volume = Math.min(1, Math.max(0, r.vol)); if (playing && r.v.paused) r.v.play().catch(() => {}); });
+    [nar, mus].forEach(a => { if (a) { a.muted = false; if (playing && a.paused) a.play().catch(() => {}); } });
+  };
+  $('unmuteHint').onclick = ev => { ev.stopPropagation(); unmuteAll(); };
+  restartAudio(0);
+
+  const tick = t => {
+    if (playing) {
+      frame += (t - last) * fps / 1000;
+      if (frame >= total) { frame = 0; restartAudio(0); }
+      const nt = frame / fps;
+      if (mus && !userMuted && window.computeMusicVolume) mus.volume = Math.min(1, Math.max(0, window.computeMusicVolume(spec, frame, fps, total)));
+      sfx.forEach(x => { if (prevT <= x.at && nt > x.at && nt - x.at < .5) { x.a.currentTime = 0; x.a.volume = userMuted ? 0 : x.vol; x.a.muted = userMuted; x.a.play().catch(() => {}); } });
+      prevT = nt;
+    }
+    last = t;
+    const fl = Math.floor(frame);
+    if (fl !== shown) { shown = fl; root.render(e(FC.Provider, { value: fl }, e(V, { spec }))); }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+
+  host.onclick = () => {
+    if (blockedSound) { unmuteAll(); return; }
+    playing = !playing;
+    vids.forEach(r => playing ? r.v.play().catch(() => {}) : r.v.pause());
+    [nar, mus].forEach(a => a && (playing ? a.play().catch(() => {}) : a.pause()));
+  };
+  return {
+    seekTo(targetFrame) {
+      frame = Math.max(0, Math.min(total - 1, targetFrame));
+      shown = -1;
+      restartAudio(frame / fps);
+    },
+    setMute(m) {
+      userMuted = m; $('muteBtn').textContent = m ? '🔇' : '🔊';
+      if (!m) blockedSound = false;
+      showHint(false);
+      vids.forEach(r => { r.v.muted = m || r.vol <= 0.001; r.v.volume = m ? 0 : Math.min(1, Math.max(0, r.vol)); });
+      if (nar) { nar.muted = m; nar.volume = m ? 0 : (spec.narration.volume ?? 1); }
+      if (mus) { mus.muted = m; mus.volume = m ? 0 : (window.computeMusicVolume ? window.computeMusicVolume(spec, frame, fps, total) : (spec.music.volume ?? 0.25)); }
+    },
+    stop() {
+      cancelAnimationFrame(raf); showHint(false);
+      vids.forEach(r => r.v.pause());
+      [nar, mus, ...sfx.map(x => x.a)].forEach(a => a && a.pause());
+      try { root.unmount(); } catch {}
+    }
+  };
+}
+
+function preview() {
+  const s = $('stage');
+  if (player) { player.stop(); player = null; }
+  s.querySelector('.pv')?.remove();
+  const sp = activeSpec();
+  const anyReady = st.segments.some(x => x.spec);
+  $('empty').style.display = sp ? 'none' : 'grid';
+  $('render').disabled = !anyReady || busy;
+  $('replay').disabled = !sp;
+  $('studio').disabled = !anyReady;
+  $('muteBtn').disabled = !sp;
+  if (!sp) { fit(); return; }
+  const host = document.createElement('div');
+  host.className = 'pv';
+  s.appendChild(host);
+  sp.format = st.fmt;
+  player = startPlayer(host, sp);
+  fit();
+}
+addEventListener('resize', fit);
+
+/* ---------- Polling ---------- */
+function track(jobId, bubble, onDone) {
+  const t0 = Date.now();
+  const iv = setInterval(async () => {
+    try {
+      const r = await fetch('/api/status/' + jobId, { cache: 'no-store' });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 404) { clearInterval(iv); onDone({ stage: 'failed', error: d.error || 'فُقدت المهمة.' }); return; }
+      if (!d.success) return;
+      const sec = Math.floor((Date.now() - t0) / 1000);
+      setWork(bubble, `${d.message || 'جارٍ العمل…'} (${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')})`,
+        { gemini: 15, gemini_retry: 15, upload: 20, dispatch: 30, queued: 35, checkout: 42, setup: 50, install: 60, check: 70, render: 85, upload_result: 95 }[d.stage]);
+      if (d.terminal) { clearInterval(iv); onDone(d); }
+    } catch {}
+  }, 2500);
+}
+
+function lock(v) {
+  busy = v;
+  $('send').disabled = v;
+  $('attach').disabled = v;
+  $('render').disabled = v || !st.segments.some(s => s.spec);
+  $('inp').disabled = v;
+  renderSegmentBar();
+  if (!v) $('inp').focus();
+  suggestions();
+}
+
+function showQuotaBanner(show) {
+  $('quotaBanner').style.display = show ? 'flex' : 'none';
+}
+$('switchPromptBtn').onclick = () => {
+  showQuotaBanner(false);
+  setMode('prompt');
+};
+
+/* ---------- Chat Send / Prompt / Paste ---------- */
+async function send() {
+  const text = $('inp').value.trim();
+  if (busy || text.length < 2) return;
+  if (mode === 'paste') { importSpec(text); $('inp').value = ''; return; }
+  if (mode === 'prompt') { return makePrompt(text); }
+
+  showQuotaBanner(false);
+  const seg = curSeg();
+  const segInfo = { index: seg.index, startSec: seg.startSec, endSec: seg.endSec, totalSegments: st.segments.length };
+  renderMsg('u', text);
+  $('inp').value = ''; $('inp').style.height = '';
+  lock(true);
+  const b = working(seg.spec ? `جارٍ تعديل الجزء ${seg.index + 1}…` : `جارٍ مونتاج الجزء ${seg.index + 1} (${Math.round(seg.startSec)}–${Math.round(seg.endSec)}ث)…`);
+
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: st.sid,
+        message: text,
+        spec: seg.spec,
+        format: st.fmt,
+        segment: segInfo,
+        sceneImages: seg.sceneImages || {}
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) {
+      if (r.status === 429 || /quota|limit|resource_exhausted/i.test(d.error || '')) showQuotaBanner(true);
+      throw new Error(d.error || `الخادم لم يرد بشكل صحيح (HTTP ${r.status}).`);
+    }
+    track(d.jobId, b, j => {
+      b.remove();
+      if (j.stage === 'scene_ready') {
+        seg.spec = j.spec;
+        seg.status = 'draft';
+        previewScope = 'segment';
+        scheduleCloudSync();
+        renderSegmentBar();
+        preview();
+        renderMsg('a', `${j.message} راجع المعاينة، ويمكنك رفع صورة لكل مشهد بالأسفل أو طلب تعديلات، وعندما يعجبك هذا الجزء اضغط «التالي ➡️».`);
+      } else {
+        if (j.quotaExhausted || /quota|حدود|حصة|rate.?limit/i.test(j.error || j.message || '')) showQuotaBanner(true);
+        renderMsg('a', '⚠️ ' + (j.error || j.message), 'err');
+      }
+      lock(false);
+    });
+  } catch (e) {
+    b.remove();
+    renderMsg('a', '⚠️ ' + e.message, 'err');
+    lock(false);
+  }
+}
+
+async function makePrompt(text) {
+  const seg = curSeg();
+  renderMsg('u', text); $('inp').value = ''; $('inp').style.height = '';
+  try {
+    const r = await fetch('/api/prompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: st.sid,
+        message: text,
+        spec: seg.spec,
+        format: st.fmt,
+        segment: { index: seg.index, startSec: seg.startSec, endSec: seg.endSec, totalSegments: st.segments.length },
+        sceneImages: seg.sceneImages || {}
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) throw new Error(d.error || 'تعذر تجهيز البرومبت.');
+    const m = renderMsg('a', `جهّزت برومبت الجزء ${seg.index + 1} (${Math.round(seg.startSec)}–${Math.round(seg.endSec)}ث). انسخه لأي ذكاء اصطناعي ثم الصق الرد (JSON) في «📥 لصق رد AI».`);
+    const box = document.createElement('div'); box.className = 'pbox'; box.textContent = d.prompt; m.appendChild(box);
+    const c = document.createElement('button'); c.className = 'mini'; c.textContent = '📋 نسخ البرومبت';
+    c.onclick = async () => {
+      try { await navigator.clipboard.writeText(d.prompt); } catch {
+        const t = document.createElement('textarea'); t.value = d.prompt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+      }
+      c.textContent = '✓ تم النسخ';
+    };
+    m.appendChild(c);
+    const g = document.createElement('button'); g.className = 'mini g'; g.textContent = '📥 لصق الرد'; g.onclick = () => setMode('paste'); m.appendChild(g);
+    $('msgs').scrollTop = 1e9;
+  } catch (e) { renderMsg('a', '⚠️ ' + e.message, 'err'); }
+}
+
+async function importSpec(text) {
+  const seg = curSeg();
+  const b = working('جارٍ قراءة الرد وتجهيز المشاهد…');
+  try {
+    const r = await fetch('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: st.sid, text, format: st.fmt, sceneImages: seg.sceneImages || {} })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) throw new Error(d.error || 'تعذر قراءة الرد.');
+    seg.spec = d.spec;
+    seg.status = 'draft';
+    previewScope = 'segment';
+    scheduleCloudSync();
+    renderSegmentBar();
+    preview();
+    b.remove();
+    renderMsg('a', `تم تطبيق مشاهد الجزء ${seg.index + 1} ✅ يمكنك مراجعتها أو الضغط على «التالي ➡️».`);
+    setMode('gen');
+  } catch (e) { b.remove(); renderMsg('a', '⚠️ ' + e.message, 'err'); }
+}
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x.dataset.m === m));
+  $('inp').placeholder = {
+    gen: 'اكتب فكرة الجزء الحالي أو طلب التعديل…',
+    prompt: 'اكتب فكرتك وسأجهّز لك برومبت مخصص لهذا الجزء…',
+    paste: 'الصق هنا رد الذكاء الاصطناعي (JSON) ثم اضغط إرسال…'
+  }[m];
+  $('inp').maxLength = m === 'paste' ? 200000 : 2000;
+  $('inp').focus();
+}
+document.querySelectorAll('#mode button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+
+/* ---------- Render Full Video / Studio Export ---------- */
+async function render() {
+  const fullSpec = mergeSegmentsSpec();
+  if (busy || !fullSpec) return;
+  lock(true);
+  const b = working('بدء إنتاج الفيديو الكامل…');
+  try {
+    const r = await fetch('/api/render', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: st.sid, spec: fullSpec, format: st.fmt })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) throw new Error(d.error || 'تعذر بدء الرندر.');
+    track(d.jobId, b, j => {
+      b.remove();
+      if (j.stage === 'completed') {
+        const m = renderMsg('a', '🎉 الفيديو الكامل جاهز!');
+        const a = document.createElement('a'); a.className = 'dl'; a.href = '/api/download/' + d.jobId; a.textContent = '⬇️ تحميل الفيديو MP4';
+        m.appendChild(document.createElement('br')); m.appendChild(a);
+        if (j.actionsUrl) {
+          const l = document.createElement('a'); l.className = 'lk'; l.target = '_blank'; l.rel = 'noopener'; l.href = j.actionsUrl; l.textContent = 'سجل GitHub';
+          m.appendChild(l);
+        }
+      } else {
+        const m = renderMsg('a', '⚠️ ' + (j.error || j.message), 'err');
+        if (j.actionsUrl) {
+          m.appendChild(document.createElement('br'));
+          const l = document.createElement('a'); l.className = 'lk'; l.target = '_blank'; l.rel = 'noopener'; l.href = j.actionsUrl; l.textContent = 'افتح سجل GitHub لمعرفة السبب';
+          m.appendChild(l);
+        }
+      }
+      lock(false);
+    });
+  } catch (e) { b.remove(); renderMsg('a', '⚠️ ' + e.message, 'err'); lock(false); }
+}
+
+/* ---------- Thumbnails & Uploads (incl. Per-Scene Image + IDB Recovery) ---------- */
+function toJpg(src, w, h) {
+  const c = document.createElement('canvas');
+  const k = Math.min(1, 512 / Math.max(w, h));
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .72);
+}
+function makeThumbs(f) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(f);
+    const done = v => { URL.revokeObjectURL(url); res(v); };
+    if (f.type.startsWith('image/')) {
+      const i = new Image();
+      i.onload = () => { try { done([toJpg(i, i.naturalWidth, i.naturalHeight)]); } catch { done([]); } };
+      i.onerror = () => done([]);
+      i.src = url; return;
+    }
+    if (f.type.startsWith('video/')) {
+      const v = document.createElement('video');
+      v.muted = true; v.preload = 'auto'; v.playsInline = true;
+      const out = []; let idx = 0, ts = [];
+      v.onloadedmetadata = () => {
+        const d = v.duration || 1;
+        ts = [.05, .16, .28, .42, .56, .70, .84, .94].map(x => Math.min(Math.max(0, d - .05), d * x));
+        v.currentTime = ts[0];
+      };
+      v.onseeked = () => { try { out.push(toJpg(v, v.videoWidth, v.videoHeight)); } catch {} idx++; if (idx < ts.length) v.currentTime = ts[idx]; else done(out); };
+      v.onerror = () => done(out);
+      setTimeout(() => done(out), 15000);
+      v.src = url; return;
+    }
+    done([]);
+  });
+}
+function mediaDuration(f) {
+  return new Promise(res => {
+    if (!/^(audio|video)\//.test(f.type)) return res(null);
+    const el = document.createElement(f.type.startsWith('audio') ? 'audio' : 'video');
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => { res(isFinite(el.duration) ? el.duration : null); URL.revokeObjectURL(el.src); };
+    el.onerror = () => res(null);
+    el.src = URL.createObjectURL(f);
+  });
+}
+
+async function uploadSingleFile(f, silent = false) {
+  if (f.size > 100 * 1024 * 1024) {
+    renderMsg('a', '⚠️ «' + f.name + '» أكبر من 100 ميغابايت. اضغطه أو اختصره ثم أعد الرفع.', 'err');
+    return null;
+  }
+  const b = silent ? null : working('رفع ' + f.name + '…');
+  try {
+    const dur = await mediaDuration(f);
+    const r = await fetch(`/api/upload?sid=${st.sid}&name=${encodeURIComponent(f.name)}${dur ? '&duration=' + dur : ''}`, {
+      method: 'POST',
+      headers: { 'x-file-type': f.type || 'application/octet-stream', 'Content-Type': 'application/octet-stream' },
+      body: f
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) throw new Error(d.error || 'فشل الرفع');
+    assets.push(d.asset);
+    await idbPutBlob(`${st.sid}:${d.asset.name}`, f, { original: d.asset.original, type: f.type, duration: d.asset.duration });
+    if (d.asset.kind === 'video' || (d.asset.kind === 'audio' && (d.asset.duration || 0) > 15)) {
+      recomputeSegments(d.asset.duration || 15);
+    }
+    if (st.title === 'مشروع جديد') st.title = f.name.replace(/\.[^.]+$/, '').slice(0, 60) || st.title;
+    chips();
+    renderSegmentBar();
+    scheduleCloudSync();
+    if (b) setWork(b, 'تحليل محتوى الملف…');
+    const fr = await makeThumbs(f);
+    if (fr.length) {
+      await fetch('/api/thumbs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: st.sid, name: d.asset.name, frames: fr })
+      }).catch(() => {});
+    }
+    if (b) b.remove();
+    return d.asset;
+  } catch (e) {
+    if (b) b.remove();
+    renderMsg('a', '⚠️ ' + e.message, 'err');
+    return null;
+  }
+}
+
+async function upload(files) {
+  for (const f of files) {
+    const a = await uploadSingleFile(f, false);
+    if (a) {
+      const segNote = (a.kind === 'video' && st.segments.length > 1)
+        ? ` تم تقسيم الفيديو تلقائيًا إلى ${st.segments.length} أجزاء (15ث لكل جزء). نبدأ الآن بالجزء 1 (0–15ث)!`
+        : '';
+      renderMsg('a', `تم رفع «${f.name}» ${icon[a.kind]}.${segNote} ` + (a.kind === 'video'
+        ? 'اكتب مثلًا: «منتج هذا الجزء مونتاجًا احترافيًا مع الحفاظ على الصوت الأصلي» أو اختر من الاقتراحات.'
+        : a.kind === 'audio'
+          ? 'يمكنك استخدامه كتعليق صوتي أو موسيقى خلفية.'
+          : 'يمكنك طلب استخدامها في المحادثة أو ربطها بمشهد محدد من أسفل المعاينة.'));
+      suggestions();
+    }
+  }
+}
+
+async function assignSceneImage(file, sceneIdx) {
+  const a = await uploadSingleFile(file, false);
+  if (!a || a.kind !== 'image') return;
+  const seg = curSeg();
+  const src = `assets/${a.name}`;
+  seg.sceneImages = { ...(seg.sceneImages || {}), [String(sceneIdx)]: src };
+  // Inject/update immediately in local preview spec for instant visual feedback
+  const sc = seg.spec?.scenes?.[sceneIdx];
+  if (sc && Array.isArray(sc.layers)) {
+    const existingMedia = sc.layers.find(l => l.kind === 'media' && l.mediaKind === 'image');
+    if (existingMedia) {
+      existingMedia.src = src;
+    } else {
+      const th = seg.spec.theme || { accent: '#22d3ee' };
+      const layer = {
+        kind: 'media', src, mediaKind: 'image',
+        x: 10, y: 14, w: 80, h: 48, fit: 'cover', pos: 'center',
+        radius: 24, shadow: true, kenBurns: 'zoomIn',
+        border: { width: 2, color: th.accent || '#22d3ee' },
+        enter: { type: 'scale', delay: 0.1, duration: 0.4 }
+      };
+      const firstText = sc.layers.findIndex(l => ['text', 'stat', 'list'].includes(l.kind));
+      if (firstText >= 0) sc.layers.splice(firstText, 0, layer); else sc.layers.push(layer);
+    }
+  }
+  scheduleCloudSync();
+  renderSegmentBar();
+  preview();
+  renderMsg('a', `تم ربط الصورة «${file.name}» بالمشهد ${sceneIdx + 1} في الجزء ${seg.index + 1} ✅`);
+}
+
+function chips() {
+  const c = $('chips'); c.innerHTML = '';
+  assets.forEach(a => {
+    const d = document.createElement('div'); d.className = 'chip';
+    d.innerHTML = (a.kind === 'image' ? `<img src="/api/assets/${st.sid}/${a.name}" alt="">` : `<b>${icon[a.kind]}</b>`) + `<span>${esc(a.original.slice(0, 18))}</span>`;
+    const x = document.createElement('button'); x.textContent = '✕';
+    x.onclick = async () => {
+      await fetch(`/api/assets/${st.sid}/${a.name}`, { method: 'DELETE' }).catch(() => {});
+      assets = assets.filter(z => z !== a);
+      chips();
+      scheduleCloudSync();
+    };
+    d.appendChild(x); c.appendChild(d);
+  });
+}
+
+/* ---------- Recover Missing Server Assets from IndexedDB After Disconnect/Restart ---------- */
+async function syncSessionAssets() {
+  try {
+    const r = await fetch('/api/session/' + st.sid, { cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (!d.success) return;
+    const serverNames = new Set(d.assets.map(a => a.name));
+    const missing = (st.assets || []).filter(a => !serverNames.has(a.name));
+    if (d.assets.length >= (st.assets || []).length && missing.length === 0) {
+      assets = d.assets;
+      chips();
+      return;
+    }
+    // Keep server assets and attempt to re-upload missing ones from IndexedDB
+    assets = [...d.assets];
+    for (const ma of missing) {
+      const rec = await idbGetBlob(`${st.sid}:${ma.name}`);
+      if (rec?.blob) {
+        const file = new File([rec.blob], ma.original || ma.name, { type: rec.meta?.type || 'application/octet-stream' });
+        const up = await fetch(`/api/upload?sid=${st.sid}&name=${encodeURIComponent(file.name)}${ma.duration ? '&duration=' + ma.duration : ''}`, {
+          method: 'POST',
+          headers: { 'x-file-type': file.type, 'Content-Type': 'application/octet-stream' },
+          body: file
+        }).then(x => x.json()).catch(() => null);
+        if (up?.success) {
+          const oldSrc = `assets/${ma.name}`, newSrc = `assets/${up.asset.name}`;
+          replaceSrcAcrossSegments(oldSrc, newSrc);
+          assets.push(up.asset);
+          await idbPutBlob(`${st.sid}:${up.asset.name}`, rec.blob, { ...rec.meta });
+        }
+      }
+    }
+    chips();
+    saveLocal();
+  } catch {}
+}
+
+function replaceSrcAcrossSegments(oldSrc, newSrc) {
+  const walk = obj => {
+    if (!obj || typeof obj !== 'object') return;
+    if (Array.isArray(obj)) { obj.forEach(walk); return; }
+    for (const [k, v] of Object.entries(obj)) {
+      if (v === oldSrc) obj[k] = newSrc;
+      else if (typeof v === 'object') walk(v);
+    }
+  };
+  st.segments.forEach(seg => {
+    if (seg.spec) walk(seg.spec);
+    if (seg.sceneImages) {
+      for (const [k, v] of Object.entries(seg.sceneImages)) if (v === oldSrc) seg.sceneImages[k] = newSrc;
+    }
+  });
+}
+
+/* ---------- Projects List, Resume & Delete ---------- */
+async function loadProjectsModal() {
+  const listEl = $('projList');
+  listEl.innerHTML = '<div style="text-align:center;color:var(--mut);padding:20px">جارٍ تحميل المشاريع…</div>';
+  $('projModal').classList.add('open');
+
+  const merged = new Map();
+  try {
+    const localMap = JSON.parse(localStorage.getItem(LOCAL_PROJS_KEY) || '{}');
+    for (const [pid, p] of Object.entries(localMap)) merged.set(pid, { ...p, source: 'local' });
+  } catch {}
+
+  if (fbUser && fbDb && navigator.onLine) {
+    try {
+      const q = query(collection(fbDb, 'projects'), where('ownerId', '==', fbUser.uid));
+      const snap = await getDocs(q);
+      snap.forEach(docSnap => {
+        const d = docSnap.data();
+        cloudKnownProjects.add(docSnap.id);
+        const existing = merged.get(docSnap.id);
+        merged.set(docSnap.id, {
+          ...(existing || {}),
+          projectId: docSnap.id,
+          sid: d.sessionId,
+          title: d.title,
+          fmt: d.format,
+          currentSegment: d.currentSegment,
+          totalSegments: d.totalSegments,
+          sourceDuration: d.sourceDuration,
+          assets: d.assets || [],
+          chatLog: d.chatLog || [],
+          updatedAtMs: d.updatedAt?.toMillis ? d.updatedAt.toMillis() : (existing?.updatedAtMs || Date.now()),
+          source: 'cloud'
+        });
+      });
+    } catch (e) {
+      handleFirestoreError(e, OperationType.LIST, 'projects');
+    }
+  }
+
+  const items = [...merged.values()].sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+  listEl.innerHTML = '';
+  if (!items.length) {
+    listEl.innerHTML = '<div style="text-align:center;color:var(--mut);padding:24px">لا توجد مشاريع محفوظة بعد.</div>';
+    return;
+  }
+
+  for (const p of items) {
+    const row = document.createElement('div');
+    row.className = 'projRow' + (p.projectId === st.projectId ? ' cur' : '');
+    const segTotal = p.totalSegments || p.segments?.length || 1;
+    const segCur = Math.min((p.currentSegment || 0) + 1, segTotal);
+    const meta = document.createElement('div');
+    meta.className = 'projMeta';
+    meta.innerHTML = `<h3>${esc(p.title || 'مشروع بدون عنوان')}</h3><p>${p.fmt || '9:16'} • الجزء ${segCur}/${segTotal} • ${p.source === 'cloud' ? '☁️ سحابي' : '💾 محلي'}</p>`;
+
+    const act = document.createElement('div');
+    act.className = 'projAct';
+    const openBtn = document.createElement('button');
+    openBtn.className = 'go';
+    openBtn.textContent = p.projectId === st.projectId ? 'الحالي' : 'استئناف';
+    openBtn.disabled = p.projectId === st.projectId;
+    openBtn.onclick = () => resumeProject(p);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'del';
+    delBtn.textContent = 'حذف';
+    delBtn.onclick = async () => {
+      if (delBtn.dataset.armed !== '1') {
+        delBtn.dataset.armed = '1';
+        delBtn.textContent = 'تأكيد الحذف؟';
+        setTimeout(() => { if (delBtn.isConnected) { delBtn.dataset.armed = '0'; delBtn.textContent = 'حذف'; } }, 3500);
+        return;
+      }
+      await deleteProjectEverywhere(p.projectId, p.sid);
+      await loadProjectsModal();
+    };
+    act.append(openBtn, delBtn);
+    row.append(meta, act);
+    listEl.appendChild(row);
+  }
+}
+
+async function resumeProject(p) {
+  let full = p;
+  if (p.source === 'cloud' && fbUser && fbDb && navigator.onLine) {
+    try {
+      const segSnap = await getDocs(collection(fbDb, 'projects', p.projectId, 'segments'));
+      const segs = [];
+      segSnap.forEach(sDoc => {
+        const sd = sDoc.data();
+        cloudKnownSegments.add(`${p.projectId}:${sDoc.id}`);
+        segs.push({
+          index: sd.index,
+          startSec: sd.startSec,
+          endSec: sd.endSec,
+          status: sd.status || 'pending',
+          spec: sd.spec && Array.isArray(sd.spec.scenes) && sd.spec.scenes.length ? sd.spec : null,
+          sceneImages: sd.sceneImages || {}
+        });
+      });
+      segs.sort((a, b) => a.index - b.index);
+      if (segs.length) full = { ...p, segments: segs };
+    } catch (e) {
+      handleFirestoreError(e, OperationType.LIST, `projects/${p.projectId}/segments`);
+    }
+  }
+  if (!full.segments || !full.segments.length) {
+    full.segments = makeDefaultSegments(full.sourceDuration || 15);
+  }
+  st = {
+    projectId: full.projectId,
+    sid: full.sid || newSid(),
+    title: full.title || 'مشروع مستأنف',
+    fmt: FM[full.fmt] ? full.fmt : '9:16',
+    currentSegment: Math.max(0, Math.min(full.segments.length - 1, full.currentSegment || 0)),
+    sourceDuration: full.sourceDuration || 0,
+    segments: full.segments,
+    assets: full.assets || [],
+    chatLog: full.chatLog || []
+  };
+  assets = [...st.assets];
+  previewScope = 'segment';
+  saveLocal();
+  $('projModal').classList.remove('open');
+  document.querySelectorAll('#fmt button').forEach(x => x.classList.toggle('on', x.dataset.f === st.fmt));
+  restoreChatLog();
+  await syncSessionAssets();
+  renderSegmentBar();
+  preview();
+  suggestions();
+}
+
+async function deleteProjectEverywhere(projectId, sid) {
+  if (fbUser && fbDb && navigator.onLine) {
+    try {
+      const segSnap = await getDocs(collection(fbDb, 'projects', projectId, 'segments'));
+      for (const sDoc of segSnap.docs) {
+        await deleteDoc(doc(fbDb, 'projects', projectId, 'segments', sDoc.id));
+        cloudKnownSegments.delete(`${projectId}:${sDoc.id}`);
+      }
+      await deleteDoc(doc(fbDb, 'projects', projectId));
+      cloudKnownProjects.delete(projectId);
+    } catch (e) {
+      handleFirestoreError(e, OperationType.DELETE, `projects/${projectId}`);
+    }
+  }
+  try {
+    const map = JSON.parse(localStorage.getItem(LOCAL_PROJS_KEY) || '{}');
+    delete map[projectId];
+    localStorage.setItem(LOCAL_PROJS_KEY, JSON.stringify(map));
+  } catch {}
+  if (sid) await idbDeletePrefix(`${sid}:`);
+  if (projectId === st.projectId) {
+    st = createFreshProject();
+    assets = [];
+    saveLocal();
+    restoreChatLog();
+    chips();
+    renderSegmentBar();
+    preview();
+    suggestions();
+  }
+}
+
+/* ---------- Studio Export & UI Events ---------- */
+$('studio').onclick = async () => {
+  const fullSpec = mergeSegmentsSpec();
+  if (!fullSpec) return;
+  const b = working('تجهيز مشروع Remotion Studio…');
+  try {
+    const r = await fetch('/api/studio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: st.sid, spec: fullSpec, format: st.fmt })
+    });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || 'تعذر التصدير'); }
+    const url = URL.createObjectURL(await r.blob());
+    b.remove();
+    const m = renderMsg('a', 'المشروع جاهز 🎛️ فكّ الضغط على كمبيوتر فيه Node، ثم: cd remotion ← npm install ← npm run studio.');
+    const a = document.createElement('a'); a.className = 'dl'; a.href = url; a.download = 'remotion-studio-project.zip'; a.textContent = '⬇️ تحميل المشروع';
+    m.appendChild(document.createElement('br')); m.appendChild(a);
+  } catch (e) { b.remove(); renderMsg('a', '⚠️ ' + e.message, 'err'); }
+};
+
+$('send').onclick = send;
+$('render').onclick = render;
+$('replay').onclick = preview;
+$('muteBtn').onclick = () => { if (player) player.setMute(!userMuted); };
+$('attach').onclick = () => $('file').click();
+$('file').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; upload(fs); };
+$('sceneImgFile').onchange = e => {
+  const f = e.target.files?.[0];
+  e.target.value = '';
+  const idx = pendingSceneIdx;
+  pendingSceneIdx = null;
+  if (f && idx !== null) assignSceneImage(f, idx);
+};
+$('inp').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && innerWidth > 860) { e.preventDefault(); send(); } });
+$('inp').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(130, e.target.scrollHeight) + 'px'; });
+document.querySelectorAll('#fmt button').forEach(b => b.onclick = () => {
+  st.fmt = b.dataset.f;
+  document.querySelectorAll('#fmt button').forEach(x => x.classList.toggle('on', x === b));
+  scheduleCloudSync();
+  preview();
+});
+$('newBtn').onclick = async () => {
+  if (busy) return;
+  const hasWork = st.segments.some(s => s.spec) || assets.length > 0;
+  if (hasWork) {
+    const ok = await askConfirm('بدء مشروع جديد', 'سيظل مشروعك الحالي محفوظًا في قائمة «📁 المشاريع» ويمكنك العودة إليه لاحقًا. هل تريد فتح مشروع جديد الآن؟');
+    if (!ok) return;
+  }
+  st = createFreshProject();
+  assets = [];
+  previewScope = 'segment';
+  saveLocal();
+  document.querySelectorAll('#fmt button').forEach(x => x.classList.toggle('on', x.dataset.f === st.fmt));
+  restoreChatLog();
+  chips();
+  renderSegmentBar();
+  preview();
+  suggestions();
+};
+$('projectsBtn').onclick = loadProjectsModal;
+$('closeProjModal').onclick = () => $('projModal').classList.remove('open');
+$('projModal').onclick = e => { if (e.target === $('projModal')) $('projModal').classList.remove('open'); };
+
+$('authBtn').onclick = async () => {
+  if (!fbAuth) return;
+  try {
+    if (fbUser) await signOut(fbAuth);
+    else await signInWithPopup(fbAuth, new GoogleAuthProvider());
+  } catch (e) {
+    if (e?.code !== 'auth/popup-closed-by-user') renderMsg('a', '⚠️ تعذر تسجيل الدخول: ' + (e?.message || ''), 'err', false);
+  }
+};
+
+/* ---------- Boot ---------- */
+(async () => {
+  document.querySelectorAll('#fmt button').forEach(x => x.classList.toggle('on', x.dataset.f === st.fmt));
+  restoreChatLog();
+  chips();
+  renderSegmentBar();
+  saveLocal();
+  preview();
+  suggestions();
+  await initFirebase();
+  await syncSessionAssets();
+  renderSegmentBar();
+  preview();
+})();
 </script>
 </body>
 </html>
