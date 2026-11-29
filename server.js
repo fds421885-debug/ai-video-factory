@@ -11,11 +11,11 @@ const OWNER = process.env.GITHUB_OWNER;
 const REPO = process.env.GITHUB_REPO;
 const BRANCH = process.env.GITHUB_BRANCH || 'main';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
-const MODEL_FALLBACKS = [GEMINI_MODEL, 'gemini-3.6-flash', 'gemini-3.5-flash'].filter((m, i, a) => a.indexOf(m) === i);
+const MODEL_FALLBACKS = [GEMINI_MODEL, 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview'].filter((m, i, a) => a.indexOf(m) === i);
 let activeModel = GEMINI_MODEL;
 const GEMINI_TIMEOUT_MS = 55_000;
 const GITHUB_TIMEOUT_MS = 20_000;
-const MAX_GEMINI_ATTEMPTS = 3;
+const MAX_GEMINI_ATTEMPTS = 5;
 const jobs = new Map();
 
 function requiredEnv() {
@@ -195,6 +195,11 @@ async function generateHtml(prompt, jobId) {
         if (next) { console.warn(`[Gemini] model ${activeModel} rejected, switching to ${next}`); activeModel = next; attempt--; continue; }
       }
       console.error(`[Gemini] job=${jobId} attempt=${attempt} duration_ms=${Date.now() - started} status=${error.status || 'network'} name=${error.name || 'Error'} message=${String(error.message || '').slice(0, 240)}`);
+      const overloaded = [429, 503, 504].includes(error.status) || /high demand|overload/i.test(String(error.message));
+      if (overloaded) {
+        const next = MODEL_FALLBACKS[(MODEL_FALLBACKS.indexOf(activeModel) + 1) % MODEL_FALLBACKS.length];
+        if (next !== activeModel) { console.warn(`[Gemini] ${activeModel} overloaded, trying ${next}`); activeModel = next; }
+      }
       if (!isRetryable(error) || attempt === MAX_GEMINI_ATTEMPTS) break;
       const delay = retryDelayMs(error, attempt);
       setJob(jobId, {
