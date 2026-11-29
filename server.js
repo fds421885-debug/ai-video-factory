@@ -81,7 +81,7 @@ async function callGemini(model, text, timeoutMs, mode = GEMINI_API_MODE, images
   return readJson(await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }, ...images.flatMap(im => [{ text: `معاينة ${im.label}:` }, { inlineData: { mimeType: 'image/jpeg', data: im.data } }])] }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: 24000 } })
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }, ...images.flatMap(im => [{ text: `معاينة ${im.label}:` }, { inlineData: { mimeType: 'image/jpeg', data: im.data } }])] }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: 12000, responseMimeType: 'application/json' } })
   }, timeoutMs));
 }
 function collectText(n, parts, d = 0) {
@@ -100,35 +100,6 @@ function extractInteractionText(data) {
   return parts.join('\n').trim();
 }
 
-function setAttr(attrs, name, value, onlyIfMissing) {
-  const re = new RegExp(`(?<![\\w-])${name}=(["'])[^"']*\\1`, 'i');
-  if (re.test(attrs)) return onlyIfMissing ? attrs : attrs.replace(re, `${name}="${value}"`);
-  return attrs + ` ${name}="${value}"`;
-}
-function enforceHyperFramesRoot(input, w, h) {
-  let html = input.trim().replace(/^```(?:html)?\s*/i, '').replace(/\s*```$/i, '').trim();
-  const s = html.search(/<!doctype html|<html\b/i); if (s > 0) html = html.slice(s);
-  const e = html.toLowerCase().lastIndexOf('</html>'); if (e > 0) html = html.slice(0, e + 7);
-  const fix = (tag, attrs) => {
-    let a = attrs;
-    a = setAttr(a, 'id', 'root', true); a = setAttr(a, 'data-composition-id', 'main');
-    if (!/\bdata-no-timeline\b/i.test(a)) a += ' data-no-timeline';
-    a = setAttr(a, 'data-start', '0', true); a = setAttr(a, 'data-duration', '20', true);
-    const m = a.match(/data-duration="([\d.]+)"/i); const dur = Math.min(120, Math.max(3, Number(m?.[1]) || 20));
-    a = setAttr(a, 'data-duration', dur); a = setAttr(a, 'data-width', w); a = setAttr(a, 'data-height', h);
-    return `<${tag}${a}>`;
-  };
-  const rootRe = /<([a-z][\w:-]*)\b([^>]*data-composition-id=["'][^"']+["'][^>]*)>/i;
-  if (rootRe.test(html)) html = html.replace(rootRe, (_f, t, a) => fix(t, a));
-  else {
-    const wrap = fix('div', '');
-    if (/<body\b[^>]*>/i.test(html)) html = html.replace(/(<body\b[^>]*>)/i, `$1\n${wrap}`).replace(/<\/body>/i, '</div>\n</body>');
-    else html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"></head><body>${wrap}${html}</div></body></html>`;
-  }
-  if (!/<html\b|<!doctype html/i.test(html)) html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"></head><body>${html}</body></html>`;
-  return html;
-}
-
 function sessionImages(session) {
   const out = [];
   for (const a of session.assets) (a.thumbs || []).forEach((d, i) => out.push({ label: `assets/${a.name}${a.kind === 'video' ? ` (لقطة ${i + 1} من الفيديو)` : ''}`, data: d }));
@@ -136,33 +107,74 @@ function sessionImages(session) {
 }
 const pub = a => ({ name: a.name, kind: a.kind, original: a.original, size: a.size, duration: a.duration, hasThumbs: !!a.thumbs?.length });
 
-function buildPrompt(session, message, currentHtml, [w, h], external = false) {
-  const big = Math.round(w * 0.1), mid = Math.round(w * 0.052);
+/* ---------- scene spec (JSON) validation: the AI only describes, templates do the drawing ---------- */
+const TYPES = ['title', 'bullets', 'media', 'stat', 'quote', 'split', 'outro'];
+const TEXT_LIMITS = { kicker: 40, title: 90, subtitle: 120, caption: 120, value: 16, label: 80, sub: 100, text: 240, author: 60, cta: 40 };
+const colorOr = (c, d) => (/^#[0-9a-f]{6}$/i.test(String(c || '')) ? String(c) : d);
+const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+function extractJson(t) {
+  t = String(t).trim();
+  const m = t.match(/```(?:json)?\s*([\s\S]*?)```/i); if (m) t = m[1];
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('no json');
+  return t.slice(a, b + 1);
+}
+function sanitizeSpec(input, session, fmtKey) {
+  let raw = input;
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(extractJson(raw)); } catch { throw Object.assign(new Error('الرد ليس JSON صالحًا للمشاهد.'), { status: 502, code: 400 }); }
+  }
+  if (raw?.spec) raw = raw.spec;
+  const asset = p => session.assets.find(x => x.name === String(p || '').replace(/^.*assets\//, ''));
+  const media = p => { const a = asset(p); return a && a.kind !== 'audio' ? { src: `assets/${a.name}`, kind: a.kind } : undefined; };
+  const th = raw?.theme || {};
+  const theme = { bg1: colorOr(th.bg1, '#0b1020'), bg2: colorOr(th.bg2, '#1d1a5c'), accent: colorOr(th.accent, '#ffb347'), text: colorOr(th.text, '#ffffff') };
+  const scenes = []; let total = 0;
+  for (const sc of (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 14)) {
+    const type = String(sc?.type || '').toLowerCase(); if (!TYPES.includes(type)) continue;
+    const duration = Math.round(Math.min(12, Math.max(1.5, Number(sc.duration) || 4)) * 10) / 10;
+    if (total + duration > 90) break; total += duration;
+    const o = { type, duration };
+    for (const [k, n] of Object.entries(TEXT_LIMITS)) if (sc[k] != null && sc[k] !== '') o[k] = clip(sc[k], n);
+    if (Array.isArray(sc.items)) o.items = sc.items.slice(0, 6).map(x => clip(x, 80)).filter(Boolean);
+    if (sc.media) o.media = media(sc.media);
+    if (['media', 'split'].includes(type) && !o.media) continue; // these need a real file
+    o.volume = Math.min(1, Math.max(0, Number(sc.volume) || 0));
+    scenes.push(o);
+  }
+  if (!scenes.length) throw Object.assign(new Error('لم يحتوِ الرد على مشاهد صالحة.'), { status: 502, code: 400 });
+  const ma = asset(raw?.music?.src);
+  const music = ma?.kind === 'audio' ? { src: `assets/${ma.name}`, volume: Math.min(1, Math.max(0, Number(raw.music.volume) || 0.35)) } : undefined;
+  return { format: fmtKey, fps: 30, theme, music, scenes };
+}
+
+function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
   const L = [
-    `أنت مخرج ومصمم حركة (Motion Designer) محترف يصنع فيديوهات سوشيال ميديا عالية الجودة. أنشئ فيديو بدقة ${w}×${h} و30 إطارًا/ثانية كمستند HTML واحد.`,
-    `الجذر: عنصر يحمل id="root" و data-composition-id="main" و data-no-timeline و data-start="0" و data-duration="<مدة بالثواني بين 8 و 60>" و data-width="${w}" و data-height="${h}"، وكل المحتوى بداخله بأبعاد ثابتة وoverflow:hidden.`,
-    'التقنية: HTML وCSS فقط. الحركة بـ CSS @keyframes مع animation-fill-mode: both وتكرار محدود (ممنوع infinite وJavaScript وDate.now وMath.random والمؤقتات). ممنوع مكتبات أو ملفات خارجية. استخدم animation-delay لضبط التوقيت بالثواني بدقة.',
-    'قواعد الجودة (إلزامية):',
-    `1) خطة زمنية: قسّم الفيديو إلى 3–6 مشاهد بتوقيت صريح (مثال: مشهد 1 من 0 إلى 4 ث). كل مشهد يدخل ويخرج بانتقال سلس (fade/slide/scale) ولا تترك أي لحظة جامدة أو فارغة.`,
-    `2) الحجم: العنوان الرئيسي لا يقل عن ${big}px وسميك، والنص الثانوي لا يقل عن ${mid}px. يجب أن يشغل المحتوى 65–85% من الإطار مع هوامش آمنة ${Math.round(w * 0.07)}px. ممنوع العناصر الصغيرة المتناثرة وسط مساحة فارغة.`,
-    '3) التباين والألوان: لوحة من 3 ألوان + لون تمييز لافت. نص فاتح ناصع على خلفية داكنة غنية (تدرجات) أو العكس، وتباين قوي. ممنوع الخلفية السوداء المعتمة المسطحة.',
-    '4) الحركة المستمرة: خلفية حية طوال المدة (تدرج متحرك ببطء، أشكال هندسية أو جسيمات تطفو، توهج)، وكل عنصر يدخل بحركة (translate + scale + opacity، مع تتابع stagger). استخدم easing مثل cubic-bezier(.2,.8,.2,1).',
-    '5) الخطوط: font-family: "Noto Kufi Arabic","Noto Sans Arabic",Tahoma,sans-serif وبعضها font-weight 800 للعناوين. النص العربي واضح، قصير، وبلا تشكيل زائد.',
-    '6) المحتوى: عبارات قوية ومختصرة (3–7 كلمات للعنوان)، وفي النهاية مشهد ختامي بدعوة لاتخاذ إجراء. تجنّب الأيقونات الصغيرة والبطاقات الباهتة.'
+    `أنت مخرج فيديوهات سوشيال ميديا محترف. صمّم فيديو بنسبة ${fmtKey} عبر وصف JSON لمشاهد جاهزة (قوالب)، وليس كودًا. الفيديو سيُرسم تلقائيًا بحركات احترافية.`,
+    'أعد JSON واحدًا بهذا الشكل بالضبط:',
+    '{"theme":{"bg1":"#hex داكن","bg2":"#hex","accent":"#hex لافت","text":"#ffffff"},"music":{"src":"assets/..","volume":0.3},"scenes":[ ... ]}',
+    'أنواع المشاهد (duration بالثواني من 2 إلى 8):',
+    '1) {"type":"title","duration":4,"kicker":"عبارة صغيرة","title":"عنوان قوي","subtitle":"سطر داعم","media":"assets/.. (اختياري كخلفية)"}',
+    '2) {"type":"bullets","duration":6,"title":"..","items":["..","..",".."]}  حتى 4 نقاط قصيرة',
+    '3) {"type":"media","duration":5,"media":"assets/..","caption":"..","volume":0}  صورة أو فيديو بملء الشاشة (media إلزامي)',
+    '4) {"type":"stat","duration":4,"value":"92%","label":"..","sub":".."}  رقم كبير متحرك',
+    '5) {"type":"quote","duration":5,"text":"..","author":".."}',
+    '6) {"type":"split","duration":5,"title":"..","text":"..","media":"assets/.."}  صورة/فيديو + نص (media إلزامي)',
+    '7) {"type":"outro","duration":4,"title":"..","subtitle":"..","cta":"تابعنا"}',
+    'القواعد: 5–8 مشاهد ومجموع 20–45 ثانية ما لم يحدد المستخدم غير ذلك. ابدأ بـ title وانهِ بـ outro. نصوص قصيرة وقوية بلغة المستخدم (عنوان 2–6 كلمات، نقطة ≤ 8 كلمات). ألوان متناسقة تناسب الموضوع (خلفيتان داكنتان غنيتان + لون تمييز لافت + نص فاتح). نوّع أنواع المشاهد ولا تكرر نفس النوع مرتين متتاليتين.'
   ];
   if (session.assets.length) {
-    L.push('الملفات المرفوعة من المستخدم (استخدمها بالمسار النسبي بالضبط ولا تخترع غيرها، وبحجم كبير وبارز):');
+    L.push('الملفات المرفوعة من المستخدم (استخدم المسارات كما هي بالضبط ولا تخترع غيرها، واستخدم كل صورة/فيديو في مشهد media أو split أو كخلفية title):');
     for (const a of session.assets) L.push(`- assets/${a.name} | ${{ image: 'صورة', video: 'فيديو', audio: 'صوت' }[a.kind]} | الاسم الأصلي: ${a.original}${a.duration ? ` | المدة: ${a.duration.toFixed(1)} ث` : ''}`);
-    L.push('قواعد الوسائط: الصورة <img src="assets/..."> بحجم كبير مع تحريك بطيء (zoom/pan) بأسلوب Ken Burns. الفيديو <video class="clip" src="assets/..." muted playsinline data-start="<ث>" data-duration="<مدة>" data-track-index="1"></video> بملء الإطار أو بإطار مصمم. الصوت <audio src="assets/..." data-start="<ث>" data-duration="<مدة>" data-track-index="2" data-volume="1"></audio>. لإبقاء صوت الفيديو أضف audio منفصلًا بنفس المصدر. اجعل data-duration الكلي يتسع لأطول وسيط. استخدم كل ملف مرفوع ما لم يُطلب غير ذلك.' + (external ? '' : ' صور معاينة للملفات مرفقة بهذه الرسالة؛ انظر إلى محتواها وصمّم المشاهد حولها (ألوان تتناسق معها، وضع النص بعيدًا عن وجوه وعناصر مهمة).'));
+    L.push('الصوت يوضع في music فقط (وليس كمشهد). اجعل مجموع مدة المشاهد قريبًا من مدة الصوت إن وُجد. للفيديو: volume من 0 إلى 1 لصوته الأصلي (الافتراضي 0).' + (external ? '' : ' صور معاينة للملفات مرفقة بهذه الرسالة؛ انظر لمحتواها واختر الألوان والنصوص المناسبة لها.'));
   }
-  if (currentHtml) L.push('المشهد الحالي (عدّله حسب الطلب مع الحفاظ على بقية التصميم، وأعد المستند كاملًا):', currentHtml.slice(0, 120000), 'طلب التعديل: ' + message);
+  if (currentSpec) L.push('الفيديو الحالي (عدّله حسب الطلب مع الحفاظ على الباقي، وأعد الـ JSON كاملًا):', JSON.stringify(currentSpec), 'طلب التعديل: ' + message);
   else L.push('فكرة الفيديو: ' + message);
-  if (external) L.push('أعد الكود النهائي كاملًا داخل كتلة واحدة ```html بلا أي شرح قبلها أو بعدها.');
-  else L.push('أعد مستند HTML كاملًا فقط، دون Markdown أو شرح.');
+  L.push(external ? 'أعد الـ JSON فقط داخل كتلة واحدة ```json بلا أي شرح.' : 'أعد JSON فقط بلا Markdown أو شرح.');
   return L.join('\n');
 }
 
-async function generateHtml(prompt, jobId, fmt, images = []) {
+async function generateSpec(prompt, jobId, session, fmtKey, images = []) {
   let lastError;
   for (let attempt = 1; attempt <= MAX_GEMINI_ATTEMPTS; attempt++) {
     setJob(jobId, { stage: attempt === 1 ? 'gemini' : 'gemini_retry', attempt, message: attempt === 1 ? 'جارٍ تصميم المشهد…' : `إعادة المحاولة ${attempt}/${MAX_GEMINI_ATTEMPTS}…`, terminal: false });
@@ -172,10 +184,9 @@ async function generateHtml(prompt, jobId, fmt, images = []) {
       if (data.status && !['completed', 'COMPLETED'].includes(data.status)) throw Object.assign(new Error('Gemini status: ' + data.status), { status: data.status === 'failed' ? 503 : undefined });
       const text = extractInteractionText(data);
       if (!text) throw new Error('Gemini returned an empty response.');
-      const html = enforceHyperFramesRoot(text, fmt[0], fmt[1]);
-      if (!/data-composition-id=["']main["']/i.test(html)) throw new Error('Gemini did not return a valid composition.');
-      console.log(`[Gemini] job=${jobId} attempt=${attempt} ms=${Date.now() - t0} ok`);
-      return html;
+      const spec = sanitizeSpec(text, session, fmtKey);
+      console.log(`[Gemini] job=${jobId} attempt=${attempt} ms=${Date.now() - t0} ok scenes=${spec.scenes.length}`);
+      return spec;
     } catch (e) {
       lastError = e;
       console.error(`[Gemini] job=${jobId} attempt=${attempt} ms=${Date.now() - t0} status=${e.status || 'net'} ${String(e.message).slice(0, 200)}`);
@@ -206,24 +217,25 @@ async function dispatchWorkflow(jobId, [w, h]) {
   if (r.status !== 204 && r.status !== 200) await readJson(r);
 }
 
-async function runScene(jobId, session, message, html, fmt) {
+async function runScene(jobId, session, message, spec, fmtKey) {
   try {
-    const out = await generateHtml(buildPrompt(session, message, html, fmt), jobId, fmt, sessionImages(session));
-    setJob(jobId, { stage: 'scene_ready', message: html ? 'تم تعديل المشهد.' : 'المشهد جاهز.', html: out, terminal: true });
+    const out = await generateSpec(buildPrompt(session, message, spec, fmtKey), jobId, session, fmtKey, sessionImages(session));
+    setJob(jobId, { stage: 'scene_ready', message: spec ? 'تم تعديل الفيديو.' : 'المشاهد جاهزة.', spec: out, terminal: true });
   } catch (e) { setJob(jobId, { stage: 'failed', message: e.message, error: e.message, terminal: true }); }
 }
-async function runRender(jobId, session, html, fmt) {
+async function runRender(jobId, session, spec, fmtKey) {
   try {
-    const used = session.assets.filter(a => html.includes(`assets/${a.name}`));
-    setJob(jobId, { stage: 'upload', message: 'رفع المشهد إلى GitHub…' });
-    await uploadFile(`scenes/${jobId}.html`, Buffer.from(html, 'utf8'), jobId);
+    const names = new Set(); spec.scenes.forEach(sc => sc.media && names.add(sc.media.src.replace('assets/', ''))); if (spec.music) names.add(spec.music.src.replace('assets/', ''));
+    setJob(jobId, { stage: 'upload', message: 'رفع بيانات الفيديو إلى GitHub…' });
+    await uploadFile(`scenes/${jobId}/props.json`, Buffer.from(JSON.stringify({ spec }), 'utf8'), jobId);
     let i = 0;
-    for (const a of used) {
-      setJob(jobId, { stage: 'upload', message: `رفع الملفات ${++i}/${used.length}: ${a.original}` });
-      await uploadFile(`scenes/${jobId}/assets/${a.name}`, await fs.promises.readFile(path.join(session.dir, a.name)), jobId);
+    for (const name of names) {
+      const a = session.assets.find(x => x.name === name);
+      setJob(jobId, { stage: 'upload', message: `رفع الملفات ${++i}/${names.size}: ${a?.original || name}` });
+      await uploadFile(`scenes/${jobId}/assets/${name}`, await fs.promises.readFile(path.join(session.dir, name)), jobId);
     }
     setJob(jobId, { stage: 'dispatch', message: 'تشغيل محرك الرندر…' });
-    await dispatchWorkflow(jobId, fmt);
+    await dispatchWorkflow(jobId, FORMATS[fmtKey]);
     setJob(jobId, { stage: 'queued', message: 'قبل GitHub المهمة. ننتظر بدء التشغيل…', dispatchedAt: new Date().toISOString(), terminal: false, actionsUrl: `https://github.com/${OWNER}/${REPO}/actions` });
   } catch (e) { console.error('[Render]', e.message); setJob(jobId, { stage: 'failed', message: 'فشل الرفع إلى GitHub: ' + e.message, error: e.message, terminal: true }); }
 }
@@ -302,58 +314,54 @@ app.post('/api/thumbs', (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
+const fmtOf = v => (FORMATS[v] ? v : '9:16');
+const specOf = (s, v, fk) => { try { return v ? sanitizeSpec(v, s, fk) : null; } catch { return null; } };
+
 // Prompt mode: build a ready-to-paste prompt for any external AI (no Gemini call).
 app.post('/api/prompt', (req, res) => {
   try {
-    const s = getSession(cleanSid(req.body?.sessionId));
+    const s = getSession(cleanSid(req.body?.sessionId)); const fk = fmtOf(req.body?.format);
     const message = String(req.body?.message || '').trim();
     if (message.length < 2) throw Object.assign(new Error('اكتب رسالة أوضح.'), { code: 400 });
-    const fmt = FORMATS[req.body?.format] || FORMATS['9:16'];
-    const html = typeof req.body?.html === 'string' && req.body.html.includes('data-composition-id') ? req.body.html : '';
-    res.json({ success: true, prompt: buildPrompt(s, message, html, fmt, true) });
+    res.json({ success: true, prompt: buildPrompt(s, message, specOf(s, req.body?.spec, fk), fk, true) });
   } catch (e) { fail(res, e); }
 });
 
-// Import HTML pasted from an external AI.
+// Import JSON pasted from an external AI.
 app.post('/api/import', (req, res) => {
   try {
-    const fmt = FORMATS[req.body?.format] || FORMATS['9:16'];
-    let raw = String(req.body?.html || '');
-    const m = raw.match(/```(?:html)?\s*([\s\S]*?)```/i); if (m) raw = m[1];
-    if (raw.trim().length < 40 || !/<[a-z][\s\S]*>/i.test(raw)) throw Object.assign(new Error('لم أجد كود HTML في النص الملصوق. انسخ رد الذكاء الاصطناعي كاملًا.'), { code: 400 });
-    res.json({ success: true, html: enforceHyperFramesRoot(raw, fmt[0], fmt[1]) });
+    const s = getSession(cleanSid(req.body?.sessionId));
+    res.json({ success: true, spec: sanitizeSpec(String(req.body?.text || ''), s, fmtOf(req.body?.format)) });
   } catch (e) { fail(res, e); }
 });
 
 app.post('/api/chat', (req, res) => {
   try {
     needEnv('GEMINI_API_KEY');
-    const s = getSession(cleanSid(req.body?.sessionId));
+    const s = getSession(cleanSid(req.body?.sessionId)); const fk = fmtOf(req.body?.format);
     const message = String(req.body?.message || '').trim();
     if (message.length < 2) throw Object.assign(new Error('اكتب رسالة أوضح.'), { code: 400 });
     if (message.length > 2000) throw Object.assign(new Error('الرسالة طويلة (الحد 2000 حرف).'), { code: 400 });
-    const fmt = FORMATS[req.body?.format] || FORMATS['9:16'];
-    const html = typeof req.body?.html === 'string' && req.body.html.includes('data-composition-id') ? req.body.html : '';
     const jobId = newId();
-    setJob(jobId, { type: 'scene', stage: 'gemini', message: 'جارٍ تصميم المشهد…', terminal: false });
+    setJob(jobId, { type: 'scene', stage: 'gemini', message: 'جارٍ تصميم المشاهد…', terminal: false });
     res.status(202).json({ success: true, jobId });
-    runScene(jobId, s, message, html, fmt);
+    runScene(jobId, s, message, specOf(s, req.body?.spec, fk), fk);
   } catch (e) { fail(res, e); }
 });
 
 app.post('/api/render', (req, res) => {
   try {
     needEnv('GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO');
-    const s = getSession(cleanSid(req.body?.sessionId));
-    const html = String(req.body?.html || '');
-    if (!html.includes('data-composition-id')) throw Object.assign(new Error('لا يوجد مشهد جاهز للرندر. أنشئ مشهدًا أولًا.'), { code: 400 });
-    const fmt = FORMATS[req.body?.format] || FORMATS['9:16'];
+    const s = getSession(cleanSid(req.body?.sessionId)); const fk = fmtOf(req.body?.format);
+    const spec = sanitizeSpec(req.body?.spec, s, fk);
     const jobId = newId();
     setJob(jobId, { type: 'render', stage: 'upload', message: 'بدء الرفع…', terminal: false });
     res.status(202).json({ success: true, jobId });
-    runRender(jobId, s, html, fmt);
+    runRender(jobId, s, spec, fk);
   } catch (e) { fail(res, e); }
 });
+
+app.get('/scenes.js', (_q, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'shared', 'scenes.js')));
 
 app.get('/api/status/:jobId', async (req, res) => {
   const job = jobs.get(req.params.jobId);

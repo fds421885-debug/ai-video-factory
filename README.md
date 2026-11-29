@@ -1,57 +1,15 @@
-# AI Video Factory 1.3.0
+# استوديو الفيديو (Remotion)
 
-خدمة Node.js تستقبل فكرة الفيديو، تطلب من Gemini إنشاء صفحة HTML متوافقة مع HyperFrames، ترفع المشهد إلى GitHub، ثم تشغّل GitHub Actions لإنتاج MP4.
+- الواجهة: محادثة + معاينة حيّة (نفس قوالب الرندر النهائي) + رفع صور/صوت/فيديو.
+- الذكاء الاصطناعي (Gemini أو أي AI عبر «وضع البرومبت») يصف الفيديو بـ JSON، والخادم يتحقق منه، والقوالب في `shared/scenes.js` ترسمه.
+- الرندر على GitHub Actions باستخدام Remotion (`remotion/`) ثم التحميل مباشرة من الواجهة.
 
-## ما الذي تغير في 1.3.0؟
+## Render (الخادم)
+Build: `npm install` — Start: `npm start` — Node 22.
+المتغيرات: `GEMINI_API_KEY`, `GEMINI_MODEL` (اختياري، الافتراضي gemini-3.6-flash), `GITHUB_TOKEN` (Contents + Actions: read/write), `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH=main`.
 
-- مهلة صريحة لطلب Gemini: 55 ثانية لكل محاولة.
-- 3 محاولات كحد أقصى للأخطاء المؤقتة فقط (مثل 429 و503 و504 ومشاكل الشبكة)، مع انتظار تصاعدي محدود.
-- تحديث حالة المهمة برسالة المحاولة والانتظار؛ لا تبقى واجهة المستخدم عالقة دون تفسير.
-- تخفيض مستوى التفكير إلى `low` لتقليل زمن إنشاء مشهد HTML.
-- رسائل عربية مفهومة لأخطاء المفتاح والصلاحيات والضغط والمهلة.
-- كل مهمة ترفع مشهدها إلى `scenes/<job_id>.html` حتى لا تكتب مهمتان فوق `scene.html` نفسه.
-- المشهد الناتج يفرض عليه جذر HyperFrames بخصائص المدة والأبعاد و`data-no-timeline`، لتفادي انتظار سجل GSAP غير المستخدم.
-- يبدأ GitHub Actions مشروع HyperFrames صحيحًا، يفحصه، ثم يرندر MP4 ويرفعه كـ Artifact.
-- التحقق من حالة GitHub لا يحوّل انقطاع الاستعلام المؤقت إلى فشل للرندر.
+## فحص
+`/api/diagnose` يفحص Gemini وGitHub. `/health` يفحص الخادم فقط.
 
-## النشر على Render
-
-1. استبدل ملفات المستودع بهذه الملفات، مع الحفاظ على المسارات.
-2. ادفع التعديلات إلى الفرع المحدد في `GITHUB_BRANCH` (افتراضيًا `main`).
-3. في Render استخدم Build Command: `npm install` و Start Command: `npm start`، وإصدار Node.js 22 أو أحدث.
-4. أضف Environment Variables التالية في إعدادات Render الخاصة، وليس في ملفات الواجهة:
-   - `GEMINI_API_KEY`
-   - `GEMINI_MODEL` (اختياري؛ الافتراضي `gemini-3.6-flash`)
-   - `GITHUB_TOKEN`
-   - `GITHUB_OWNER=fds421885-debug`
-   - `GITHUB_REPO=ai-video-factory`
-   - `GITHUB_BRANCH=main`
-5. أعد نشر خدمة Render بعد رفع الملفات.
-
-## صلاحيات GitHub Token
-
-للمستودع المحدد فقط:
-- Contents: Read and write
-- Actions: Read and write
-
-تحتاج واجهة الحالة إلى قراءة Workflow runs وJobs. لا تضع الرمز في المتصفح أو في أي ملف عام.
-
-## سير العمل
-
-1. `POST /api/generate` ينشئ رقم مهمة ويرد فورًا بـ HTTP 202.
-2. الخادم يستدعي Gemini Interactions API مع مهلة 55 ثانية، ويعيد المحاولة بحد أقصى 3 مرات للأخطاء المؤقتة.
-3. بعد نجاح التوليد فقط، يرفع HTML إلى `scenes/<job_id>.html`.
-4. يشغّل `render.yml` باستخدام `workflow_dispatch`.
-5. الواجهة تستعلم من `/api/status/:jobId` كل 4 ثوانٍ، والخادم يقرأ حالة GitHub Actions وخطواته.
-6. بعد النجاح، افتح رابط تشغيل GitHub Actions ثم قسم Artifacts لتنزيل `rendered-video-<job_id>`.
-
-## اختبار الصحة
-
-افتح `/health` على رابط Render. يجب أن يعيد JSON يحتوي `ok: true` واسم النموذج. هذا يفحص أن خادم Node يعمل فقط، وليس أن مفاتيح Gemini وGitHub صالحة.
-
-## ملاحظات مهمة
-
-- لا يمكنني نشر التعديلات مباشرة إلى حساب Render أو GitHub من هنا؛ يلزم رفع هذه الملفات للمستودع ثم إعادة نشر Render.
-- حالة المهام محفوظة في ذاكرة عملية Node الحالية. إذا أعاد Render تشغيل الخدمة أثناء مهمة جارية، قد تفقد الواجهة معرف المهمة؛ عندها أعد الطلب وتحقق من GitHub Actions للمهمة السابقة.
-- ضغط Gemini المؤقت قد يظل يمنع التوليد بعد المحاولات الثلاث؛ في هذه الحالة تظهر رسالة فشل صريحة بدل الانتظار المفتوح.
-- لا ترسل مفاتيح API أو Tokens في المحادثة أو في سجلات عامة. إذا سبق نشر مفتاح، أبطله وأنشئ بديلًا.
+## ملفات المستودع
+`server.js`, `package.json`, `public/index.html`, `shared/scenes.js`, `remotion/*`, `.github/workflows/render.yml`.

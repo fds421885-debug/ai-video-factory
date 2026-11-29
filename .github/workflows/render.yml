@@ -1,4 +1,4 @@
-name: HyperFrames Video Renderer
+name: Remotion Video Renderer
 run-name: Video ${{ inputs.job_id }}
 
 on:
@@ -9,18 +9,18 @@ on:
         required: true
         type: string
       width:
-        description: 'عرض الفيديو'
-        required: true
+        description: 'عرض الفيديو (للمعلومة؛ يُحدَّد من المشهد)'
+        required: false
         default: '1080'
         type: string
       height:
-        description: 'ارتفاع الفيديو'
-        required: true
+        description: 'ارتفاع الفيديو (للمعلومة؛ يُحدَّد من المشهد)'
+        required: false
         default: '1920'
         type: string
       fps:
         description: 'معدل الإطارات'
-        required: true
+        required: false
         default: '30'
         type: string
 
@@ -40,31 +40,31 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install system and HyperFrames dependencies
+      - name: Install fonts and Remotion dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra
-          npm install --global hyperframes
-          npx hyperframes browser ensure
-          npx hyperframes doctor
+          sudo apt-get install -y fonts-noto-core fonts-noto-extra || true
+          cd remotion
+          npm install --no-audit --no-fund
 
-      - name: Initialize HyperFrames project
+      - name: Initialize project files
         run: |
-          npx hyperframes init video-project --non-interactive
-          cp "scenes/${{ inputs.job_id }}.html" video-project/index.html
-          if [ -d "scenes/${{ inputs.job_id }}" ]; then cp -r "scenes/${{ inputs.job_id }}/." video-project/; fi
+          mkdir -p remotion/public/assets
+          if [ -d "scenes/${{ inputs.job_id }}/assets" ]; then cp -r "scenes/${{ inputs.job_id }}/assets/." remotion/public/assets/; fi
+          cp "scenes/${{ inputs.job_id }}/props.json" remotion/props.json
+          ls -la remotion/public/assets || true
 
       - name: Check composition
-        working-directory: video-project
+        working-directory: remotion
         run: |
-          npx hyperframes lint
-          npx hyperframes check
+          npx remotion browser ensure || true
+          npx remotion compositions src/index.js --props=props.json
 
       - name: Render video
-        working-directory: video-project
+        working-directory: remotion
         run: |
-          npx hyperframes render --output "../video-${{ inputs.job_id }}.mp4" \
-            --fps "${{ inputs.fps }}" --quality standard
+          npx remotion render src/index.js Main "../video-${{ inputs.job_id }}.mp4" \
+            --props=props.json --codec=h264
 
       - name: Upload finished video
         uses: actions/upload-artifact@v4

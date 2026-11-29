@@ -22,7 +22,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
 .prev{display:flex;flex-direction:column;padding:14px;gap:12px}
 #box{flex:1;min-height:0;display:grid;place-items:center}
 #stage{position:relative;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 20px 50px #0009;border:1px solid var(--line)}
-#stage iframe{position:absolute;top:0;left:0;border:0;transform-origin:top left;background:#000;pointer-events:none}
+#stage .pv{position:absolute;top:0;left:0;transform-origin:top left;cursor:pointer}
 #empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:13px;padding:20px;line-height:1.9}
 .bar{display:flex;gap:8px}
 .btn{flex:1;border:0;border-radius:13px;padding:13px;font:700 14px inherit;color:#fff;cursor:pointer;background:linear-gradient(135deg,var(--acc),#5b8cff)}
@@ -89,14 +89,17 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
     </div>
   </section>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script type="module">import {makeVideo} from '/scenes.js';window.makeVideo=makeVideo;window.dispatchEvent(new Event('scenes-ready'));</script>
 <script>
 const $=id=>document.getElementById(id);
 const FM={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080]};
-const KEY='avf.v2';
+const KEY='avf.v3';
 let st=JSON.parse(localStorage.getItem(KEY)||'null')||{};
-if(!st.sid){st.sid=(crypto.randomUUID?crypto.randomUUID():'s'+Date.now()+Math.random().toString(16).slice(2));st.fmt='9:16';st.html='';}
+if(!st.sid){st.sid=(crypto.randomUUID?crypto.randomUUID():'s'+Date.now()+Math.random().toString(16).slice(2));st.fmt='9:16';st.spec=null;}
 let assets=[],busy=false,timers=[],mode='gen';
-const save=()=>localStorage.setItem(KEY,JSON.stringify({sid:st.sid,fmt:st.fmt,html:st.html}));
+const save=()=>localStorage.setItem(KEY,JSON.stringify({sid:st.sid,fmt:st.fmt,spec:st.spec}));
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const icon={image:'🖼️',video:'🎞️',audio:'🎵'};
 
@@ -104,15 +107,27 @@ const icon={image:'🖼️',video:'🎞️',audio:'🎵'};
 function msg(role,text,cls=''){const d=document.createElement('div');d.className='m '+role+' '+cls;d.textContent=text;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
 function working(text){const d=msg('a','');d.innerHTML='<div class="row"><div class="spin"></div><span></span></div><div class="bar2"><i></i></div>';d.querySelector('span').textContent=text;return d}
 function setWork(d,text,pct){d.querySelector('span').textContent=text;if(pct)d.querySelector('i').style.width=pct+'%';$('msgs').scrollTop=1e9}
-function suggestions(){const s=$('sugg');s.innerHTML='';if(st.html||busy)return;['إعلان لمنتج قهوة فاخرة','فيديو تعريفي عن شركتي بألوان زرقاء','تهنئة بعيد ميلاد مع صورة أرفقها'].forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('inp').value=t;$('inp').focus()};s.appendChild(b)})}
+function suggestions(){const s=$('sugg');s.innerHTML='';if(st.spec||busy)return;['إعلان لمنتج قهوة فاخرة','فيديو تعريفي عن شركتي بألوان زرقاء','تهنئة بعيد ميلاد مع صورة أرفقها'].forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('inp').value=t;$('inp').focus()};s.appendChild(b)})}
 
-/* ---- preview ---- */
-function fit(){const [w,h]=FM[st.fmt],box=$('box');const maxH=innerWidth<=860?Math.min(innerHeight*.48,520):Math.max(260,box.clientHeight-4);const W=Math.min(box.clientWidth-4,maxH*w/h);const s=$('stage');s.style.width=W+'px';s.style.height=(W*h/w)+'px';const f=s.querySelector('iframe');if(f){f.style.width=w+'px';f.style.height=h+'px';f.style.transform=`scale(${W/w})`}}
-function preview(){const s=$('stage');s.querySelector('iframe')?.remove();$('empty').style.display=st.html?'none':'grid';$('render').disabled=!st.html||busy;$('replay').disabled=!st.html;if(!st.html){fit();return}
-  const base=`${location.origin}/api/assets/${st.sid}/`;
-  let h=st.html.replace(/(["'(])assets\//g,'$1'+base);
-  h=h.replace(/<\/body>/i,'<script>document.querySelectorAll("video").forEach(v=>{v.muted=true;v.loop=true;v.play&&v.play().catch(()=>{})})<\/script></body>');
-  const f=document.createElement('iframe');f.sandbox='allow-scripts';f.srcdoc=h;s.appendChild(f);fit()}
+/* ---- preview (same templates as the final render) ---- */
+let player=null;
+function fit(){const [w,hh]=FM[st.fmt],box=$('box');const maxH=innerWidth<=860?Math.min(innerHeight*.48,520):Math.max(260,box.clientHeight-4);const W=Math.min(box.clientWidth-4,maxH*w/hh);const s=$('stage');s.style.width=W+'px';s.style.height=(W*hh/w)+'px';const f=s.querySelector('.pv');if(f){f.style.width=w+'px';f.style.height=hh+'px';f.style.transform=`scale(${W/w})`}}
+const assetUrl=p=>`/api/assets/${st.sid}/${String(p).replace(/^assets\//,'')}`;
+function startPlayer(host,spec){const R=window.React,e=R.createElement,fps=30;const [w,hh]=FM[spec.format]||FM['9:16'];
+  const total=Math.max(1,spec.scenes.reduce((a,s)=>a+Math.round(s.duration*fps),0));const FC=R.createContext(0);
+  const env={useFrame:()=>R.useContext(FC),useCfg:()=>({fps,width:w,height:hh,durationInFrames:total}),
+    Sequence:({from,durationInFrames,children})=>{const f=R.useContext(FC);return f<from||f>=from+durationInFrames?null:e(FC.Provider,{value:f-from},children)},
+    Audio:()=>null,Img:p=>e('img',{src:assetUrl(p.src),style:p.style}),
+    Video:p=>{const f=R.useContext(FC),ref=R.useRef();R.useEffect(()=>{const v=ref.current;if(v&&Math.abs(v.currentTime-f/fps)>.25)v.currentTime=f/fps},[f]);return e('video',{ref,src:assetUrl(p.src),muted:true,playsInline:true,preload:'auto',style:p.style})}};
+  const V=window.makeVideo(R,env),root=ReactDOM.createRoot(host);let frame=0,last=performance.now(),playing=true,shown=-1,raf;
+  const tick=t=>{if(playing){frame+=(t-last)*fps/1000;if(frame>=total)frame=0}last=t;const fl=Math.floor(frame);if(fl!==shown){shown=fl;root.render(e(FC.Provider,{value:fl},e(V,{spec})))}raf=requestAnimationFrame(tick)};
+  raf=requestAnimationFrame(tick);host.onclick=()=>{playing=!playing};
+  return {stop(){cancelAnimationFrame(raf);try{root.unmount()}catch{}}}}
+function preview(){const s=$('stage');if(player){player.stop();player=null}s.querySelector('.pv')?.remove();
+  $('empty').style.display=st.spec?'none':'grid';$('render').disabled=!st.spec||busy;$('replay').disabled=!st.spec;
+  if(!st.spec){fit();return}
+  if(!window.makeVideo||!window.React||!window.ReactDOM){addEventListener('scenes-ready',preview,{once:true});return}
+  const host=document.createElement('div');host.className='pv';s.appendChild(host);st.spec.format=st.fmt;player=startPlayer(host,st.spec);fit()}
 addEventListener('resize',fit);
 
 /* ---- polling ---- */
@@ -122,40 +137,40 @@ function track(jobId,bubble,onDone){let t0=Date.now();const iv=setInterval(async
   if(!d.success)return;
   const s=Math.floor((Date.now()-t0)/1000);setWork(bubble,`${d.message||'جارٍ العمل…'} (${Math.floor(s/60)}:${String(s%60).padStart(2,'0')})`,{gemini:15,gemini_retry:15,upload:20,dispatch:30,queued:35,checkout:42,setup:50,install:60,check:70,render:85,upload_result:95}[d.stage]);
   if(d.terminal){clearInterval(iv);onDone(d)}}catch{}},2500);timers.push(iv)}
-function lock(v){busy=v;$('send').disabled=v;$('attach').disabled=v;$('render').disabled=v||!st.html;$('inp').disabled=v;if(!v)$('inp').focus();suggestions()}
+function lock(v){busy=v;$('send').disabled=v;$('attach').disabled=v;$('render').disabled=v||!st.spec;$('inp').disabled=v;if(!v)$('inp').focus();suggestions()}
 
 /* ---- send ---- */
 async function send(){const text=$('inp').value.trim();if(busy)return;if(text.length<2)return;
   if(mode==='paste'){importHtml(text);$('inp').value='';return}
   if(mode==='prompt'){return makePrompt(text)}
-  msg('u',text);$('inp').value='';$('inp').style.height='';lock(true);const b=working(st.html?'جارٍ تعديل المشهد…':'جارٍ تصميم المشهد…');
-  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,html:st.html,format:st.fmt})});
+  msg('u',text);$('inp').value='';$('inp').style.height='';lock(true);const b=working(st.spec?'جارٍ تعديل المشهد…':'جارٍ تصميم المشاهد…');
+  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,spec:st.spec,format:st.fmt})});
     const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||`الخادم لم يرد بشكل صحيح (HTTP ${r.status}). قد يكون نائمًا؛ انتظر دقيقة وأعد المحاولة.`);
-    track(d.jobId,b,j=>{b.remove();if(j.stage==='scene_ready'){st.html=j.html;save();preview();msg('a',j.message+' يمكنك طلب أي تعديل (ألوان، نص، ترتيب، مدة…) أو إرفاق ملفات، ثم اضغط «إنتاج فيديو MP4» عند الرضا.')}else msg('a','⚠️ '+(j.error||j.message),'err');lock(false)})
+    track(d.jobId,b,j=>{b.remove();if(j.stage==='scene_ready'){st.spec=j.spec;save();preview();msg('a',j.message+' يمكنك طلب أي تعديل (ألوان، نص، ترتيب، مدة…) أو إرفاق ملفات، ثم اضغط «إنتاج فيديو MP4» عند الرضا.')}else msg('a','⚠️ '+(j.error||j.message),'err');lock(false)})
   }catch(e){b.remove();msg('a','⚠️ '+e.message,'err');lock(false)}}
 
 /* ---- prompt mode ---- */
 async function makePrompt(text){msg('u',text);$('inp').value='';$('inp').style.height='';
-  try{const r=await fetch('/api/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,html:st.html,format:st.fmt})});
+  try{const r=await fetch('/api/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,spec:st.spec,format:st.fmt})});
     const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر تجهيز البرومبت.');
-    const m=msg('a','جهّزت لك البرومبت. انسخه والصقه في أقوى ذكاء اصطناعي عندك (Claude أو ChatGPT أو Gemini Pro)، ثم انسخ رده كاملًا واضغط «📥 لصق رد AI» لأكمل المعاينة والرندر.'+(assets.length?'\nملاحظة: أرفق ملفاتك (الصور واللقطات) في ذلك الذكاء الاصطناعي أيضًا ليراها.':''));
+    const m=msg('a','جهّزت لك البرومبت. انسخه والصقه في أقوى ذكاء اصطناعي عندك (Claude أو ChatGPT أو Gemini Pro)، ثم انسخ رده كاملًا (JSON) واضغط «📥 لصق رد AI» لأكمل المعاينة والرندر.'+(assets.length?'\nملاحظة: أرفق ملفاتك (الصور واللقطات) في ذلك الذكاء الاصطناعي أيضًا ليراها.':''));
     const box=document.createElement('div');box.className='pbox';box.textContent=d.prompt;m.appendChild(box);
     const c=document.createElement('button');c.className='mini';c.textContent='📋 نسخ البرومبت';c.onclick=async()=>{try{await navigator.clipboard.writeText(d.prompt)}catch{const t=document.createElement('textarea');t.value=d.prompt;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}c.textContent='✓ تم النسخ'};m.appendChild(c);
     const g=document.createElement('button');g.className='mini g';g.textContent='📥 لصق الرد';g.onclick=()=>setMode('paste');m.appendChild(g);$('msgs').scrollTop=1e9;
   }catch(e){msg('a','⚠️ '+e.message,'err')}}
-async function importHtml(text){const b=working('جارٍ قراءة الكود وتجهيز المشهد…');
-  try{const r=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({html:text,format:st.fmt})});
-    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر قراءة الكود.');
-    st.html=d.html;save();preview();b.remove();msg('a','تم تطبيق الكود ✅ شاهد المعاينة. للتعديل اكتب طلبك هنا (إنتاج مباشر) أو ولّد برومبت تعديل، وعند الرضا اضغط «إنتاج فيديو MP4».');setMode('gen');
+async function importHtml(text){const b=working('جارٍ قراءة الرد وتجهيز المشاهد…');
+  try{const r=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,text,format:st.fmt})});
+    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر قراءة الرد.');
+    st.spec=d.spec;save();preview();b.remove();msg('a','تم تطبيق المشاهد ✅ شاهد المعاينة (اضغط عليها للإيقاف/التشغيل). للتعديل اكتب طلبك هنا (إنتاج مباشر) أو ولّد برومبت تعديل، وعند الرضا اضغط «إنتاج فيديو MP4».');setMode('gen');
   }catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}}
 function setMode(m){mode=m;document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x.dataset.m===m));
-  $('inp').placeholder={gen:'اكتب فكرة الفيديو أو طلب التعديل…',prompt:'اكتب فكرتك وسأجهّز لك برومبت قوي لتنسخه…',paste:'الصق هنا رد الذكاء الاصطناعي (كود HTML) ثم اضغط إرسال…'}[m];
+  $('inp').placeholder={gen:'اكتب فكرة الفيديو أو طلب التعديل…',prompt:'اكتب فكرتك وسأجهّز لك برومبت قوي لتنسخه…',paste:'الصق هنا رد الذكاء الاصطناعي (JSON) ثم اضغط إرسال…'}[m];
   $('inp').maxLength=m==='paste'?200000:2000;$('inp').focus()}
 document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 
 /* ---- render ---- */
-async function render(){if(busy||!st.html)return;lock(true);const b=working('بدء إنتاج الفيديو…');
-  try{const r=await fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,html:st.html,format:st.fmt})});
+async function render(){if(busy||!st.spec)return;lock(true);const b=working('بدء إنتاج الفيديو…');
+  try{const r=await fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,spec:st.spec,format:st.fmt})});
     const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر بدء الرندر.');
     track(d.jobId,b,j=>{b.remove();if(j.stage==='completed'){const m=msg('a','🎉 الفيديو جاهز!');const a=document.createElement('a');a.className='dl';a.href='/api/download/'+d.jobId;a.textContent='⬇️ تحميل الفيديو';m.appendChild(document.createElement('br'));m.appendChild(a);if(j.actionsUrl){const l=document.createElement('a');l.className='lk';l.target='_blank';l.rel='noopener';l.href=j.actionsUrl;l.textContent='سجل GitHub';m.appendChild(l)}}
       else{const m=msg('a','⚠️ '+(j.error||j.message),'err');if(j.actionsUrl){m.appendChild(document.createElement('br'));const l=document.createElement('a');l.className='lk';l.target='_blank';l.rel='noopener';l.href=j.actionsUrl;l.textContent='افتح سجل GitHub لمعرفة السبب';m.appendChild(l)}}lock(false)})
@@ -188,7 +203,7 @@ $('send').onclick=send;$('render').onclick=render;$('replay').onclick=preview;
 $('attach').onclick=()=>$('file').click();$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';upload(fs)};
 $('inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&innerWidth>860){e.preventDefault();send()}});
 $('inp').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(130,e.target.scrollHeight)+'px'});
-document.querySelectorAll('#fmt button').forEach(b=>b.onclick=()=>{st.fmt=b.dataset.f;document.querySelectorAll('#fmt button').forEach(x=>x.classList.toggle('on',x===b));save();preview();if(st.html)msg('a','غيّرت نسبة العرض. اكتب «طبّق التصميم على النسبة الجديدة» ليُعاد ضبط المشهد.')});
+document.querySelectorAll('#fmt button').forEach(b=>b.onclick=()=>{st.fmt=b.dataset.f;document.querySelectorAll('#fmt button').forEach(x=>x.classList.toggle('on',x===b));save();preview();if(st.spec){st.spec.format=st.fmt;save()}});
 $('newBtn').onclick=()=>{if(busy||!confirm('بدء مشروع جديد؟ سيُمسح المشهد الحالي والملفات المرفوعة.'))return;localStorage.removeItem(KEY);location.reload()};
 (async()=>{document.querySelectorAll('#fmt button').forEach(x=>x.classList.toggle('on',x.dataset.f===st.fmt));
   msg('a','أهلًا! 👋 صِف لي الفيديو الذي تريده وسأصمّم لك مشهدًا فورًا. يمكنك إرفاق صور أو مقاطع صوتية أو فيديو بزر 📎، وبعدها اطلب أي تعديل حتى يعجبك، ثم اضغط «إنتاج فيديو MP4».');
