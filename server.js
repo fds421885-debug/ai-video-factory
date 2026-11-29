@@ -2,7 +2,6 @@ const express = require('express');
 const app = express();
 app.use(express.json());
 
-// هذه هي واجهة المستخدم التي ستعمل على رابط Render الخاص بك
 app.get('/', (req, res) => {
   res.send(`
     <html dir="rtl" lang="ar">
@@ -46,20 +45,23 @@ app.post('/generate', async (req, res) => {
     const jobId = Date.now().toString();
     const owner = 'fds421885-debug';
     const repo = 'ai-video-factory';
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const githubToken = process.env.GITHUB_TOKEN;
 
-    if (!process.env.GEMINI_API_KEY || !process.env.GITHUB_TOKEN) {
+    if (!geminiKey || !githubToken) {
       throw new Error('تأكد من إضافة GEMINI_API_KEY و GITHUB_TOKEN في إعدادات Render');
     }
 
-    // 1. طلب الكود من Gemini
-    const geminiUrl = `https://googleapis.com{process.env.GEMINI_API_KEY}`;
+    // 1. طلب الكود من Gemini باستخدام ربط النصوص الآمن (+)
+    const geminiUrl = 'https://googleapis.com' + geminiKey;
+    
     const geminiRes = await fetch(geminiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{
           parts: [{
-            text: `اكتب كود HTML و CSS كامل لصفحة بمقاس 1080x1920 تحتوي على أنيميشن CSS Keyframes احترافي يعبر عن: "${prompt}". استخدم خط 'Cairo' من Google Fonts، وأرجع كود HTML الصافي فقط بدون أي شرح أو علامات markdown.`
+            text: 'اكتب كود HTML و CSS كامل لصفحة بمقاس 1080x1920 تحتوي على أنيميشن CSS Keyframes احترافي يعبر عن: "' + prompt + '". استخدم خط Cairo من Google Fonts، وأرجع كود HTML الصافي فقط بدون أي شرح أو علامات markdown.'
           }]
         }]
       })
@@ -67,7 +69,7 @@ app.post('/generate', async (req, res) => {
 
     const geminiData = await geminiRes.json();
     if (!geminiRes.ok) {
-      throw new Error(`خطأ من Gemini: ${geminiData.error?.message || JSON.stringify(geminiData)}`);
+      throw new Error('خطأ من Gemini: ' + (geminiData.error ? geminiData.error.message : JSON.stringify(geminiData)));
     }
 
     let htmlCode = geminiData.candidates[0].content.parts[0].text;
@@ -75,10 +77,10 @@ app.post('/generate', async (req, res) => {
     const htmlBase64 = Buffer.from(htmlCode).toString('base64');
 
     // 2. رفع ملف scene.html مباشرة إلى المستودع
-    const fileUrl = `https://github.com{owner}/${repo}/contents/scene.html`;
+    const fileUrl = 'https://github.com' + owner + '/' + repo + '/contents/scene.html';
     let sha = undefined;
     const checkFile = await fetch(fileUrl, {
-      headers: { 'Authorization': `Bearer ${process.env.GITHUB_TOKEN}` }
+      headers: { 'Authorization': 'Bearer ' + githubToken }
     });
     if (checkFile.ok) {
       const fileData = await checkFile.json();
@@ -88,11 +90,11 @@ app.post('/generate', async (req, res) => {
     const uploadRes = await fetch(fileUrl, {
       method: 'PUT',
       headers: {
-        'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+        'Authorization': 'Bearer ' + githubToken,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        message: `Update scene ${jobId}`,
+        message: 'Update scene ' + jobId,
         content: htmlBase64,
         sha: sha
       })
@@ -100,14 +102,15 @@ app.post('/generate', async (req, res) => {
 
     if (!uploadRes.ok) {
       const upErr = await uploadRes.json();
-      throw new Error(`خطأ في رفع الملف لـ GitHub: ${upErr.message}`);
+      throw new Error('خطأ في رفع الملف لـ GitHub: ' + upErr.message);
     }
 
     // 3. تشغيل مصنع الرندر في GitHub Actions
-    const ghRes = await fetch(`https://github.com{owner}/${repo}/actions/workflows/render.yml/dispatches`, {
+    const dispatchUrl = 'https://github.com' + owner + '/' + repo + '/actions/workflows/render.yml/dispatches';
+    const ghRes = await fetch(dispatchUrl, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+        'Authorization': 'Bearer ' + githubToken,
         'Accept': 'application/vnd.github.v3+json',
         'Content-Type': 'application/json'
       },
@@ -124,13 +127,13 @@ app.post('/generate', async (req, res) => {
 
     if (!ghRes.ok) {
       const errText = await ghRes.text();
-      throw new Error(`خطأ في تشغيل الرندر: ${errText}`);
+      throw new Error('خطأ في تشغيل الرندر: ' + errText);
     }
 
     res.json({
       success: true,
-      jobId,
-      actionsUrl: `https://github.com{owner}/${repo}/actions`
+      jobId: jobId,
+      actionsUrl: 'https://github.com/' + owner + '/' + repo + '/actions'
     });
 
   } catch (error) {
