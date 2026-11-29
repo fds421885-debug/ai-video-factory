@@ -1,68 +1,59 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>مصنع الفيديو بالذكاء الاصطناعي</title>
-  <style>
-    *{box-sizing:border-box}body{margin:0;padding:28px 16px;background:#0f172a;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}
-    main{max-width:720px;margin:auto}.card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:22px}
-    h1{font-size:25px;text-align:center}p{color:#cbd5e1;line-height:1.8}
-    textarea{width:100%;min-height:150px;resize:vertical;padding:14px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:white;font:16px Tahoma;line-height:1.8}
-    button{width:100%;margin-top:14px;padding:15px;border:0;border-radius:10px;background:#2563eb;color:white;font-size:17px;font-weight:bold;cursor:pointer}
-    button:disabled{opacity:.6;cursor:wait}#status{margin-top:18px;line-height:1.9;overflow-wrap:anywhere}.error{color:#fca5a5}.success{color:#86efac}a{color:#93c5fd}
-    .hint{font-size:13px;color:#94a3b8}
-  </style>
-</head>
-<body>
-<main>
-  <h1>🎬 مصنع الفيديو بالذكاء الاصطناعي</h1>
-  <section class="card">
-    <p>اكتب فكرة المشهد، وسيحوّلها Gemini إلى صفحة HTML متحركة، ثم يرسلها إلى GitHub Actions لإنتاج الفيديو.</p>
-    <textarea id="prompt" maxlength="2000" placeholder="مثال: مشهد عمودي عن رائد فضاء يكتشف مدينة مستقبلية..."></textarea>
-    <button id="generate">🚀 إنشاء الفيديو</button>
-    <div id="status" role="status" aria-live="polite"></div>
-    <p class="hint">لا تضع مفاتيح API في هذه الصفحة. تحفظ المفاتيح في إعدادات الخادم فقط.</p>
-  </section>
-</main>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مصنع الفيديو بالذكاء الاصطناعي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:28px 16px;background:#0b1220;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}main{max-width:760px;margin:auto}.card{background:#172338;border:1px solid #30415c;border-radius:18px;padding:22px}h1{text-align:center;font-size:25px}p{color:#cbd5e1;line-height:1.9}textarea{width:100%;min-height:145px;resize:vertical;padding:14px;border-radius:11px;border:1px solid #475569;background:#0b1220;color:white;font:16px Tahoma;line-height:1.8}button{width:100%;margin-top:14px;padding:15px;border:0;border-radius:11px;background:#2563eb;color:white;font-size:17px;font-weight:bold;cursor:pointer}button:disabled{opacity:.6;cursor:wait}.panel{display:none;margin-top:20px;padding:18px;border-radius:14px;background:#0b1729;border:1px solid #334155}.panel.show{display:block}.status-head{display:flex;align-items:center;gap:12px}.spinner{width:22px;height:22px;border:3px solid #475569;border-top-color:#60a5fa;border-radius:50%;animation:spin 1s linear infinite;flex:none}.done-icon{font-size:23px}.status-title{font-size:17px;font-weight:bold}.status-msg{color:#cbd5e1;line-height:1.8;margin:10px 0}.elapsed{font-size:13px;color:#94a3b8;font-variant-numeric:tabular-nums}.steps{list-style:none;padding:0;margin:18px 0 8px}.steps li{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #26364d;color:#94a3b8;font-size:14px}.steps li:last-child{border:0}.dot{width:10px;height:10px;border-radius:50%;background:#475569;flex:none}.steps li.active{color:#bfdbfe}.steps li.active .dot{background:#60a5fa;box-shadow:0 0 0 4px #1e3a5f}.steps li.done{color:#86efac}.steps li.done .dot{background:#22c55e}.steps li.failed{color:#fca5a5}.steps li.failed .dot{background:#ef4444}.hint{font-size:13px;color:#94a3b8}.error{color:#fca5a5}.success{color:#86efac}a{color:#93c5fd}.small{font-size:12px;color:#94a3b8;margin-top:12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+</style></head>
+<body><main>
+<h1>🎬 مصنع الفيديو بالذكاء الاصطناعي</h1>
+<section class="card">
+<p>اكتب فكرة الفيديو، وسنُظهر لك مراحل العمل مباشرة من توليد المشهد حتى اكتمال الرندر.</p>
+<textarea id="prompt" maxlength="2000" placeholder="مثال: مشهد عمودي عن رائد فضاء يكتشف مدينة مستقبلية..."></textarea>
+<button id="generate">🚀 إنشاء الفيديو</button>
+<div id="error" class="status-msg error" role="alert"></div>
+<section id="progress" class="panel" aria-live="polite">
+ <div class="status-head"><div id="indicator" class="spinner"></div><div><div id="stageTitle" class="status-title">بدأنا تجهيز طلبك</div><div id="elapsed" class="elapsed">مرّ 00:00</div></div></div>
+ <p id="message" class="status-msg">جارٍ بدء المهمة…</p>
+ <ul id="steps" class="steps">
+  <li data-stage="gemini"><span class="dot"></span>إنشاء المشهد بالذكاء الاصطناعي</li>
+  <li data-stage="upload"><span class="dot"></span>رفع المشهد إلى GitHub</li>
+  <li data-stage="queued"><span class="dot"></span>انتظار بدء محرك الرندر</li>
+  <li data-stage="checkout"><span class="dot"></span>تجهيز ملفات المشروع</li>
+  <li data-stage="setup"><span class="dot"></span>تجهيز بيئة التشغيل</li>
+  <li data-stage="install"><span class="dot"></span>تثبيت أدوات الفيديو</li>
+  <li data-stage="check"><span class="dot"></span>فحص محرك الرندر</li>
+  <li data-stage="render"><span class="dot"></span>رندر الفيديو</li>
+  <li data-stage="upload_result"><span class="dot"></span>تجهيز الفيديو للتحميل</li>
+  <li data-stage="completed"><span class="dot"></span>اكتمل الفيديو</li>
+ </ul>
+ <div id="links"></div>
+ <p class="small">تحديث الحالة تلقائي كل 4 ثوانٍ. إذا استغرقت مرحلة الرندر وقتاً، فهذا لا يعني أنها متوقفة؛ سنعرض الخطوة الحالية وحالة GitHub.</p>
+</section>
+<p class="hint">لا تضع مفاتيح API في هذه الصفحة؛ تحفظ المفاتيح في إعدادات الخادم فقط.</p>
+</section></main>
 <script>
-const button = document.getElementById('generate');
-const statusBox = document.getElementById('status');
-button.addEventListener('click', async () => {
-  const prompt = document.getElementById('prompt').value.trim();
-  statusBox.className = '';
-  if (prompt.length < 8) {
-    statusBox.textContent = 'اكتب وصفاً أوضح للفيديو (8 أحرف على الأقل).';
-    statusBox.className = 'error';
-    return;
-  }
-  button.disabled = true;
-  button.textContent = '⏳ جارٍ إنشاء المشهد وإرسال مهمة الرندر...';
-  statusBox.textContent = 'قد يستغرق توليد المشهد بعض الوقت.';
-  try {
-    const response = await fetch('/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt })
-    });
-    const data = await response.json();
-    if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`);
-    statusBox.className = 'success';
-    statusBox.textContent = 'تم إرسال المهمة. رقمها: ' + data.jobId + ' — ';
-    const link = document.createElement('a');
-    link.href = data.actionsUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'افتح GitHub Actions لمتابعة الرندر';
-    statusBox.appendChild(link);
-  } catch (error) {
-    statusBox.className = 'error';
-    statusBox.textContent = 'تعذّر إنشاء الفيديو: ' + error.message;
-  } finally {
-    button.disabled = false;
-    button.textContent = '🚀 إنشاء الفيديو';
-  }
-});
-</script>
-</body>
-</html>
+const button=document.getElementById('generate'), promptBox=document.getElementById('prompt');
+const progress=document.getElementById('progress'), errorBox=document.getElementById('error');
+const labels={starting:'بدء المهمة',gemini:'إنشاء المشهد',upload:'رفع المشهد',dispatch:'إرسال مهمة الرندر',queued:'في قائمة الانتظار',checkout:'تجهيز الملفات',setup:'تجهيز بيئة التشغيل',install:'تثبيت الأدوات',check:'فحص محرك الفيديو',render:'رندر الفيديو',upload_result:'تجهيز ملف الفيديو',completed:'اكتمل الفيديو',failed:'توقفت المهمة بسبب خطأ'};
+const order=['gemini','upload','queued','checkout','setup','install','check','render','upload_result','completed'];
+let pollTimer=null, clockTimer=null, startedAt=0, currentJob=null, lastStage='starting';
+function elapsedText(){const sec=Math.max(0,Math.floor((Date.now()-startedAt)/1000));return `مرّ ${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;}
+function renderSteps(stage){const activeIndex=order.indexOf(stage);document.querySelectorAll('#steps li').forEach(li=>{const s=li.dataset.stage;li.className='';const idx=order.indexOf(s);if(stage==='failed'&&s===lastStage)li.classList.add('failed');else if(stage==='completed'||(idx>=0&&idx<activeIndex))li.classList.add('done');else if(s===stage)li.classList.add('active');});}
+function showState(data){lastStage=data.stage||lastStage;document.getElementById('stageTitle').textContent=labels[data.stage]||'جارٍ العمل';document.getElementById('message').textContent=data.message||'جارٍ تنفيذ المهمة…';document.getElementById('elapsed').textContent=elapsedText();renderSteps(data.stage);
+ const indicator=document.getElementById('indicator');indicator.className=data.stage==='completed'?'done-icon':data.stage==='failed'?'done-icon':'spinner';indicator.textContent=data.stage==='completed'?'✓':data.stage==='failed'?'!':'';
+ const links=document.getElementById('links');links.replaceChildren();if(data.actionsUrl){const a=document.createElement('a');a.href=data.actionsUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent=data.stage==='completed'?'افتح GitHub Actions لتنزيل الفيديو':'افتح سجل المهمة في GitHub Actions';links.appendChild(a);}
+ if(data.pollingWarning){const note=document.createElement('p');note.className='small';note.textContent=data.pollingWarning;links.appendChild(note);}
+ if(data.stage==='failed'){errorBox.textContent=data.error||data.message||'حدث خطأ أثناء التنفيذ.';button.disabled=false;button.textContent='إعادة المحاولة';stopPolling();}
+ if(data.stage==='completed'){button.disabled=false;button.textContent='إنشاء فيديو آخر';stopPolling();}
+}
+function stopPolling(){if(pollTimer)clearInterval(pollTimer);if(clockTimer)clearInterval(clockTimer);pollTimer=null;clockTimer=null;}
+async function poll(){if(!currentJob)return;try{const r=await fetch(`/api/status/${encodeURIComponent(currentJob)}`,{cache:'no-store'});const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);showState(data);if(data.terminal)stopPolling();}catch(e){document.getElementById('message').textContent='الاتصال بالخادم متقطع مؤقتاً؛ سنعاود التحقق تلقائياً. '+e.message;}}
+button.addEventListener('click',async()=>{const prompt=promptBox.value.trim();errorBox.textContent='';if(prompt.length<8){errorBox.textContent='اكتب وصفاً أوضح للفيديو (8 أحرف على الأقل).';return;}stopPolling();button.disabled=true;button.textContent='⏳ جارٍ بدء المهمة…';progress.classList.add('show');startedAt=Date.now();currentJob=null;lastStage='starting';document.getElementById('message').textContent='تم استلام طلبك. جارٍ الاتصال بخدمة الذكاء الاصطناعي…';document.getElementById('elapsed').textContent=elapsedText();document.getElementById('links').replaceChildren();
+ try{const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);currentJob=data.jobId;button.textContent='⏳ الفيديو قيد الإنشاء…';showState({stage:'gemini',message:'استلمنا طلبك. Gemini يعمل الآن على إنشاء المشهد…'});pollTimer=setInterval(poll,4000);clockTimer=setInterval(()=>document.getElementById('elapsed').textContent=elapsedText(),1000);poll();}
+ catch(e){errorBox.textContent='تعذّر بدء المهمة: '+e.message;button.disabled=false;button.textContent='إعادة المحاولة';}}
+);
+</script></body></html>

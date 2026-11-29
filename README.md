@@ -44,3 +44,8 @@ After generation, open the Actions run link. When the workflow succeeds, downloa
 - 403 from GitHub: check token repository access and Contents/Actions permissions.
 - 404 from GitHub: verify owner, repository, branch, and workflow filename.
 - HyperFrames failure: open the Actions run and inspect the `Check renderer` and `Render video` logs.
+
+## Live progress updates (added)
+The browser now receives a job ID immediately and polls `/api/status/:jobId` every four seconds. The page displays the current stage while Gemini creates the scene, while the scene is uploaded, and while GitHub Actions prepares and renders the video. GitHub step status is read from the Actions API; the page intentionally does not invent a percentage during a long render step.
+
+The workflow run is named `Video <job_id>` so the server can match the correct Actions run and report its real status. The in-memory job tracker resets if the web service restarts; in that case, start a new request. For a production multi-instance deployment, replace the in-memory Map with Redis or a database.
