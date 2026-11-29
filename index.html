@@ -23,8 +23,8 @@
 
   <div class="card">
     <h3 style="margin-top:0;">🔑 1. المفاتيح</h3>
-    <label>مفتاح Google AI Studio (يبدأ بـ AQ.):</label>
-    <input type="text" id="geminiKey" placeholder="AQ.Ab8...">
+    <label>مفتاح Google AI Studio:</label>
+    <input type="text" id="geminiKey" placeholder="AQ.Ab8... أو AIzaSy...">
     
     <label>مفتاح GitHub Token:</label>
     <input type="password" id="githubToken" placeholder="ghp_...">
@@ -41,15 +41,16 @@
   </div>
 
   <script>
-    window.onload = () => {
+    window.onload = function() {
       if (localStorage.getItem('geminiKey')) document.getElementById('geminiKey').value = localStorage.getItem('geminiKey');
       if (localStorage.getItem('githubToken')) document.getElementById('githubToken').value = localStorage.getItem('githubToken');
     };
 
-    function log(msg, type = '') {
-      const box = document.getElementById('debugLog');
-      const time = new Date().toLocaleTimeString();
-      box.innerHTML += `\n[${time}] <span class="${type}">${msg}</span>`;
+    function log(msg, type) {
+      type = type || '';
+      var box = document.getElementById('debugLog');
+      var time = new Date().toLocaleTimeString();
+      box.innerHTML += '\n[' + time + '] <span class="' + type + '">' + msg + '</span>';
       box.scrollTop = box.scrollHeight;
     }
 
@@ -61,15 +62,17 @@
       return btoa(unescape(encodeURIComponent(str)));
     }
 
-    // إرسال مفتاح AQ الجديد بالطريقة الرسمية عبر الهيدر (x-goog-api-key)
     async function callGemini(apiKey, promptText) {
-      const models = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+      var models = ['gemini-3.5-flash', 'gemini-3.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+      var baseUrl = 'https://googleapis.com';
       
-      for (const model of models) {
-        const url = `https://googleapis.com{model}:generateContent`;
-        log(`جاري تجربة موديل: ${model}...`);
+      for (var i = 0; i < models.length; i++) {
+        var model = models[i];
+        var url = baseUrl + model + ':generateContent';
+        log('جاري تجربة موديل: ' + model + '...');
+        
         try {
-          const res = await fetch(url, {
+          var res = await fetch(url, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -79,15 +82,16 @@
               contents: [{ parts: [{ text: promptText }] }]
             })
           });
-          const data = await res.json();
-          if (res.ok && data.candidates) {
-            log(`✅ نجح الاتصال بموديل ${model}!`, 'ok');
-            return data.candidates.content.parts.text;
+          var data = await res.json();
+          if (res.ok && data.candidates && data.candidates.length > 0) {
+            log('✅ نجح الاتصال بموديل ' + model + '!', 'ok');
+            return data.candidates[0].content.parts[0].text;
           } else {
-            log(`❌ رد السيرفر (${res.status}): ${data.error?.message || JSON.stringify(data)}`, 'err');
+            var errMsg = (data.error && data.error.message) ? data.error.message : JSON.stringify(data);
+            log('❌ رد السيرفر (' + res.status + '): ' + errMsg, 'err');
           }
         } catch (e) {
-          log(`❌ خطأ اتصال: ${e.message}`, 'err');
+          log('❌ خطأ اتصال: ' + e.message, 'err');
         }
       }
       throw new Error('لم ينجح أي موديل. راجع رسالة الخطأ في السجل أعلاه.');
@@ -95,49 +99,54 @@
 
     async function diagnoseKeys() {
       clearLog();
-      const gKey = document.getElementById('geminiKey').value.trim();
-      const ghToken = document.getElementById('githubToken').value.trim();
+      var gKey = document.getElementById('geminiKey').value.trim();
+      var ghToken = document.getElementById('githubToken').value.trim();
       localStorage.setItem('geminiKey', gKey);
       localStorage.setItem('githubToken', ghToken);
 
       log('=== بدء الفحص ===');
-      if (!gKey) log('❌ خانة مفتاح Google AI Studio فارغة!', 'err');
-      else {
+      if (!gKey) {
+        log('❌ خانة مفتاح Google AI Studio فارغة!', 'err');
+      } else {
         try {
-          const reply = await callGemini(gKey, 'قل كلمة: جاهز');
+          var reply = await callGemini(gKey, 'قل كلمة: جاهز');
           log('رد جيميناي: ' + reply, 'ok');
         } catch (e) {
           log(e.message, 'err');
         }
       }
 
-      if (!ghToken) log('❌ خانة مفتاح GitHub فارغة!', 'err');
-      else {
+      if (!ghToken) {
+        log('❌ خانة مفتاح GitHub فارغة!', 'err');
+      } else {
         log('جاري فحص مفتاح GitHub...');
         try {
-          const res = await fetch('https://github.com', {
-            headers: { 'Authorization': 'token ' + ghToken }
+          var res = await fetch('https://github.com', {
+            headers: { 
+              'Authorization': 'Bearer ' + ghToken,
+              'Accept': 'application/vnd.github+json'
+            }
           });
-          const data = await res.json();
+          var data = await res.json();
           if (res.ok) {
-            const scopes = res.headers.get('x-oauth-scopes') || 'غير محدد';
-            log(`✅ مفتاح GitHub يعمل! الحساب: ${data.login} | الصلاحيات: [${scopes}]`, 'ok');
+            var scopes = res.headers.get('x-oauth-scopes') || 'غير محدد';
+            log('✅ مفتاح GitHub يعمل! الحساب: ' + data.login + ' | الصلاحيات: [' + scopes + ']', 'ok');
           } else {
-            log(`❌ مفتاح GitHub مرفوض (${res.status}): ${data.message}`, 'err');
+            log('❌ مفتاح GitHub مرفوض (' + res.status + '): ' + data.message, 'err');
           }
         } catch (e) {
-          log(`❌ خطأ اتصال بـ GitHub: ${e.message}`, 'err');
+          log('❌ خطأ اتصال بـ GitHub: ' + e.message, 'err');
         }
       }
     }
 
     async function generateVideo() {
       clearLog();
-      const gKey = document.getElementById('geminiKey').value.trim();
-      const ghToken = document.getElementById('githubToken').value.trim();
-      const prompt = document.getElementById('prompt').value.trim();
-      const owner = 'fds421885-debug';
-      const repo = 'ai-video-factory';
+      var gKey = document.getElementById('geminiKey').value.trim();
+      var ghToken = document.getElementById('githubToken').value.trim();
+      var prompt = document.getElementById('prompt').value.trim();
+      var owner = 'fds421885-debug';
+      var repo = 'ai-video-factory';
 
       localStorage.setItem('geminiKey', gKey);
       localStorage.setItem('githubToken', ghToken);
@@ -149,53 +158,65 @@
 
       try {
         log('--- الخطوة 1: توليد كود الفيديو ---');
-        const fullPrompt = `اكتب كود HTML و CSS كامل لصفحة بمقاس 1080x1920 تحتوي على أنيميشن CSS Keyframes احترافي يعبر عن: "${prompt}". استخدم خط Cairo من Google Fonts، وأرجع كود HTML الصافي فقط بدون أي شرح أو علامات markdown.`;
-        let htmlCode = await callGemini(gKey, fullPrompt);
-        htmlCode = htmlCode.replace(/```html|```/g, '').trim();
-        log(`✅ تم توليد الكود بنجاح (${htmlCode.length} حرف).`, 'ok');
+        var fullPrompt = 'اكتب كود HTML و CSS كامل لصفحة بمقاس 1080x1920 تحتوي على أنيميشن CSS Keyframes احترافي يعبر عن: "' + prompt + '". استخدم خط Cairo من Google Fonts، وأرجع كود HTML الصافي فقط بدون أي شرح أو علامات markdown.';
+        var htmlCode = await callGemini(gKey, fullPrompt);
+        htmlCode = htmlCode.replace(/```html/g, '').replace(/```/g, '').trim();
+        log('✅ تم توليد الكود بنجاح (' + htmlCode.length + ' حرف).', 'ok');
 
         log('--- الخطوة 2: رفع ملف scene.html إلى GitHub ---');
-        const jobId = Date.now().toString();
-        const fileUrl = `https://github.com{owner}/${repo}/contents/scene.html`;
+        var jobId = Date.now().toString();
+        var fileUrl = 'https://github.com' + owner + '/' + repo + '/contents/scene.html';
         
-        let sha = undefined;
-        const checkFile = await fetch(fileUrl, { headers: { 'Authorization': 'token ' + ghToken } });
+        var sha = undefined;
+        var checkFile = await fetch(fileUrl, { 
+          headers: { 'Authorization': 'Bearer ' + ghToken } 
+        });
         if (checkFile.ok) {
-          const fileData = await checkFile.json();
+          var fileData = await checkFile.json();
           sha = fileData.sha;
         }
 
-        const uploadRes = await fetch(fileUrl, {
+        var uploadRes = await fetch(fileUrl, {
           method: 'PUT',
-          headers: { 'Authorization': 'token ' + ghToken, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: `Scene ${jobId}`, content: utf8ToBase64(htmlCode), sha: sha })
+          headers: { 
+            'Authorization': 'Bearer ' + ghToken, 
+            'Content-Type': 'application/json' 
+          },
+          body: JSON.stringify({ 
+            message: 'Scene ' + jobId, 
+            content: utf8ToBase64(htmlCode), 
+            sha: sha 
+          })
         });
 
-        const uploadData = await uploadRes.json();
+        var uploadData = await uploadRes.json();
         if (!uploadRes.ok) {
-          throw new Error(`فشل رفع الملف (${uploadRes.status}): ${JSON.stringify(uploadData)}`);
+          throw new Error('فشل رفع الملف (' + uploadRes.status + '): ' + JSON.stringify(uploadData));
         }
         log('✅ تم رفع scene.html بنجاح!', 'ok');
 
         log('--- الخطوة 3: تشغيل مصنع الرندر ---');
-        const dispatchUrl = `https://github.com{owner}/${repo}/actions/workflows/render.yml/dispatches`;
-        const ghRes = await fetch(dispatchUrl, {
+        var dispatchUrl = 'https://github.com' + owner + '/' + repo + '/actions/workflows/render.yml/dispatches';
+        var ghRes = await fetch(dispatchUrl, {
           method: 'POST',
           headers: {
-            'Authorization': 'token ' + ghToken,
-            'Accept': 'application/vnd.github.v3+json',
+            'Authorization': 'Bearer ' + ghToken,
+            'Accept': 'application/vnd.github+json',
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ ref: 'main', inputs: { job_id: jobId, width: '1080', height: '1920', fps: '30' } })
+          body: JSON.stringify({ 
+            ref: 'main', 
+            inputs: { job_id: jobId, width: '1080', height: '1920', fps: '30' } 
+          })
         });
 
         if (!ghRes.ok) {
-          const errText = await ghRes.text();
-          throw new Error(`فشل تشغيل الرندر (${ghRes.status}): ${errText}`);
+          var errText = await ghRes.text();
+          throw new Error('فشل تشغيل الرندر (' + ghRes.status + '): ' + errText);
         }
 
         log('🎉 تم بدء الرندر بنجاح! رقم العملية: ' + jobId, 'ok');
-        log(`👉 افتح الرابط التالي لتحميل الفيديو: https://github.com{owner}/${repo}/actions`, 'ok');
+        log('👉 افتح الرابط التالي لتحميل الفيديو: https://github.com' + owner + '/' + repo + '/actions', 'ok');
 
       } catch (err) {
         log('🛑 توقفت العملية بسبب: ' + err.message, 'err');
