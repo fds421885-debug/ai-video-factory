@@ -1,26 +1,35 @@
-const express = require('express');
-const path = require('path');
-const fs = require('fs');
-const os = require('os');
-const zlib = require('zlib');
+import express from 'express';
+import path from 'path';
+import fs from 'fs';
+import os from 'os';
+import zlib from 'zlib';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-app.use(express.json({ limit: '700kb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use('/api', (_q, r, n) => { r.set('Cache-Control', 'no-store'); n(); });
 app.use(express.static(path.join(__dirname, 'public'), { etag: true, maxAge: 0 }));
 
 const PORT = process.env.PORT || 3000;
 const OWNER = process.env.GITHUB_OWNER, REPO = process.env.GITHUB_REPO;
 const BRANCH = process.env.GITHUB_BRANCH || 'main';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
-const MODEL_FALLBACKS = [GEMINI_MODEL, 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview'].filter((m, i, a) => a.indexOf(m) === i);
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+const MODEL_FALLBACKS = [GEMINI_MODEL, 'gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-4-neon'].filter((m, i, a) => a.indexOf(m) === i);
 let activeModel = GEMINI_MODEL;
-const GEMINI_API_MODE = (process.env.GEMINI_API || 'generate').toLowerCase();
-const GEMINI_TIMEOUT_MS = 90_000, GITHUB_TIMEOUT_MS = 20_000, UPLOAD_TIMEOUT_MS = 180_000;
-const MAX_GEMINI_ATTEMPTS = 5, MAX_UPLOAD = 40 * 1024 * 1024;
+const GEMINI_TIMEOUT_MS = 120_000, GITHUB_TIMEOUT_MS = 20_000, UPLOAD_TIMEOUT_MS = 180_000;
+const MAX_GEMINI_ATTEMPTS = 4, MAX_UPLOAD = 100 * 1024 * 1024;
 const FORMATS = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080] };
 const UPLOAD_DIR = path.join(os.tmpdir(), 'avf-uploads');
 const jobs = new Map(), sessions = new Map();
+
+function getAi() {
+  return new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY || '',
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+  });
+}
 
 /* ---------- helpers ---------- */
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -57,7 +66,7 @@ async function readJson(response) {
 function safeUserError(e) {
   const st = e?.status, msg = String(e?.message || '');
   if (st === 401 || st === 403) return 'رفض Gemini الطلب. تحقق من صلاحية GEMINI_API_KEY.';
-  if (st === 400) return 'Gemini رفض الطلب: ' + msg.slice(0, 160);
+  if (st === 400) return 'Gemini رفض الطلب: ' + msg.slice(0, 180);
   if ([429, 503, 504].includes(st) || /high demand|overload|unavailable|resource_exhausted/i.test(msg)) return 'خدمة Gemini مزدحمة حاليًا. انتظر قليلًا ثم أعد المحاولة.';
   if (['TimeoutError', 'AbortError'].includes(e?.name) || /timeout|timed out/i.test(msg)) return 'استغرق Gemini وقتًا أطول من المهلة. أعد المحاولة بعد قليل.';
   if (e?.name === 'TypeError' || /fetch failed|network|ENOTFOUND|ECONN/i.test(msg)) return 'تعذر الاتصال بـ Gemini مؤقتًا.';
@@ -67,55 +76,70 @@ function isRetryable(e) {
   return [408, 425, 429, 500, 502, 503, 504].includes(e?.status) || ['TimeoutError', 'AbortError', 'TypeError'].includes(e?.name) ||
     /high demand|overload|temporarily unavailable|fetch failed|ECONNRESET|ETIMEDOUT/i.test(String(e?.message || ''));
 }
-const retryDelayMs = (e, a) => { const ra = Number(e?.retryAfter); return (Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 15000) : (a === 1 ? 2000 : 5000)) + Math.floor(Math.random() * 700); };
+const retryDelayMs = (e, a) => { const ra = Number(e?.retryAfter); return (Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 15000) : (a === 1 ? 2000 : 4500)) + Math.floor(Math.random() * 600); };
 
-async function callGemini(model, text, timeoutMs, mode = GEMINI_API_MODE, images = [], maxTokens = 12000) {
-  const key = process.env.GEMINI_API_KEY || '';
-  if (mode === 'interactions') {
-    return readJson(await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': process.env.GEMINI_API_REVISION || '2026-05-20' },
-      body: JSON.stringify({ model, input: text, generation_config: { thinking_level: 'low' } })
-    }, timeoutMs));
+async function callGemini(model, text, timeoutMs, images = [], useMediumThinking = true) {
+  const ai = getAi();
+  const parts = [{ text }];
+  for (const im of images) {
+    if (im.fileUri) {
+      parts.push({ text: `الملف ${im.label}:` }, { fileData: { mimeType: im.mime, fileUri: im.fileUri } });
+    } else if (im.data) {
+      parts.push({ text: `معاينة ${im.label}:` }, { inlineData: { mimeType: 'image/jpeg', data: im.data } });
+    }
   }
-  return readJson(await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }, ...images.flatMap(im => im.fileUri ? [{ text: `الملف ${im.label}:` }, { fileData: { mimeType: im.mime, fileUri: im.fileUri } }] : [{ text: `معاينة ${im.label}:` }, { inlineData: { mimeType: 'image/jpeg', data: im.data } }])] }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: maxTokens, responseMimeType: 'application/json' } })
-  }, timeoutMs));
-}
-function collectText(n, parts, d = 0) {
-  if (!n || d > 6 || typeof n === 'string') return;
-  if (Array.isArray(n)) return n.forEach(x => collectText(x, parts, d + 1));
-  if (n.type === 'thought' || n.type === 'thinking' || n.thought === true) return;
-  if (typeof n.text === 'string' && n.text.trim()) parts.push(n.text);
-  if (n.content) collectText(n.content, parts, d + 1);
-}
-function extractInteractionText(data) {
-  if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
-  const parts = [];
-  collectText(data.steps, parts);
-  if (!parts.length) collectText(data.outputs, parts);
-  if (!parts.length) for (const c of (data.candidates || [])) collectText(c.content?.parts, parts);
-  return parts.join('\n').trim();
+  const config = {
+    responseMimeType: 'application/json',
+    abortSignal: AbortSignal.timeout(timeoutMs)
+  };
+  if (/^gemini-4-/i.test(model)) {
+    config.thinkingConfig = { thinkingLevel: useMediumThinking ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW };
+  }
+  const res = await ai.models.generateContent({
+    model,
+    contents: [{ role: 'user', parts }],
+    config
+  });
+  return res.text || '';
 }
 
 function sessionImages(session) {
   const out = [];
-  for (const a of session.assets) (a.thumbs || []).forEach((d, i) => out.push({ label: `assets/${a.name}${a.kind === 'video' ? ` (لقطة ${i + 1} من الفيديو)` : ''}`, data: d }));
-  return out.slice(0, 9);
+  for (const a of session.assets) {
+    (a.thumbs || []).forEach((d, i) => out.push({
+      label: `assets/${a.name}${a.kind === 'video' ? ` (لقطة ${i + 1} من الفيديو)` : ''}`,
+      data: d
+    }));
+  }
+  return out.slice(0, 16);
 }
 const pub = a => ({ name: a.name, kind: a.kind, original: a.original, size: a.size, duration: a.duration, hasThumbs: !!a.thumbs?.length });
 
-/* ---------- scene spec (JSON) validation: the AI only describes, templates do the drawing ---------- */
-const TYPES = ['title', 'bullets', 'media', 'stat', 'quote', 'split', 'outro', 'clip'];
-const TRANS = ['cut', 'fade', 'slide', 'zoom', 'wipe', 'flash'];
-const GRADES = ['none', 'cinematic', 'warm', 'cool', 'bw'];
-const SFX = ['whoosh', 'hit', 'riser', 'pop'];
-const TEXT_LIMITS = { kicker: 40, title: 90, subtitle: 120, caption: 120, value: 16, label: 80, sub: 100, text: 240, author: 60, cta: 40 };
-const colorOr = (c, d) => (/^#[0-9a-f]{6}$/i.test(String(c || '')) ? String(c) : d);
+/* ---------- Spec Sanitizer (Custom Multi-Layer Compositor + Legacy Fallback) ---------- */
+const LEGACY_TYPES = ['title', 'bullets', 'media', 'stat', 'quote', 'split', 'outro', 'clip'];
+const TRANS = ['cut', 'fade', 'slide', 'slideLeft', 'slideRight', 'slideUp', 'zoom', 'zoomOut', 'wipe', 'flash', 'blurFade'];
+const GRADES = ['none', 'cinematic', 'warm', 'cool', 'bw', 'vintage', 'moody', 'vibrant'];
+const CAP_STYLES = ['doc', 'viral', 'minimal', 'bold', 'karaoke'];
+const SFX = ['whoosh', 'swoosh', 'boom', 'hit', 'riser', 'pop', 'chime', 'shutter'];
+const ENTERS = ['none', 'fade', 'slideUp', 'slideDown', 'slideLeft', 'slideRight', 'scale', 'zoomOut', 'clipReveal', 'blurIn'];
+const EXITS = ['none', 'fade', 'slideUp', 'slideDown', 'scale'];
+const KEN_BURNS = ['zoomIn', 'zoomOut', 'panLeft', 'panRight', 'panUp', 'panDown'];
+const SHAPES = ['rect', 'circle', 'pill', 'line', 'divider', 'glass', 'glow', 'grid', 'dots', 'particles', 'lightLeak', 'lowerThird'];
+const SVG_TAGS = new Set(['path', 'circle', 'rect', 'line', 'polygon', 'polyline', 'ellipse', 'g']);
+
+const colorOr = (c, d) => (/^(#[0-9a-f]{3,8}|rgba?\([^)]+\))$/i.test(String(c || '').trim()) ? String(c).trim() : d);
+const safeFill = (c, d) => {
+  const s = String(c || '').trim();
+  if (!s) return d;
+  if (/^(#[0-9a-f]{3,8}|rgba?\([^)]+\)|linear-gradient\([^;{}]+\)|radial-gradient\([^;{}]+\))$/i.test(s)) return s;
+  return d;
+};
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const r1 = x => Math.round(x * 10) / 10, r2 = x => Math.round(x * 100) / 100, lim = (x, a, b) => Math.min(b, Math.max(a, x));
+const r1 = x => Math.round(x * 10) / 10;
+const r2 = x => Math.round(x * 100) / 100;
+const lim = (x, a, b) => Math.min(b, Math.max(a, x));
+const numOr = (v, d) => (v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+
 function extractJson(t) {
   t = String(t).trim();
   const m = t.match(/```(?:json)?\s*([\s\S]*?)```/i); if (m) t = m[1];
@@ -123,6 +147,170 @@ function extractJson(t) {
   if (a < 0 || b <= a) throw new Error('no json');
   return t.slice(a, b + 1);
 }
+
+function sanitizeSvgEl(el, depth = 0) {
+  if (!el || depth > 3 || !SVG_TAGS.has(el.tag)) return null;
+  const out = { tag: el.tag };
+  for (const k of ['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'points', 'transform']) {
+    if (el[k] !== undefined && el[k] !== null) out[k] = String(el[k]).slice(0, 1200);
+  }
+  for (const k of ['fill', 'stroke']) {
+    if (el[k] !== undefined) out[k] = el[k] === 'none' || el[k] === 'ACCENT' || el[k] === 'TEXT' ? el[k] : colorOr(el[k], '#ffffff');
+  }
+  for (const k of ['strokeWidth', 'opacity']) {
+    if (el[k] !== undefined && Number.isFinite(Number(el[k]))) out[k] = Number(el[k]);
+  }
+  if (['round', 'butt', 'square'].includes(el.strokeLinecap)) out.strokeLinecap = el.strokeLinecap;
+  if (['round', 'miter', 'bevel'].includes(el.strokeLinejoin)) out.strokeLinejoin = el.strokeLinejoin;
+  if (el.strokeDasharray) out.strokeDasharray = String(el.strokeDasharray).slice(0, 40);
+  if (el.animateDraw) out.animateDraw = true;
+  if (Array.isArray(el.children)) out.children = el.children.slice(0, 24).map(c => sanitizeSvgEl(c, depth + 1)).filter(Boolean);
+  return out;
+}
+
+function sanitizeLayer(l, session, hasNarration, sceneDur) {
+  if (!l || typeof l !== 'object') return null;
+  const kind = String(l.kind || '').toLowerCase();
+  const asset = p => session.assets.find(x => x.name === String(p || '').replace(/^.*assets\//, ''));
+  const base = {
+    kind,
+    x: lim(numOr(l.x, 0), -50, 120),
+    y: lim(numOr(l.y, 0), -50, 120),
+    w: lim(numOr(l.w, 100), 1, 200),
+    ...(l.h !== undefined && l.h !== null ? { h: lim(numOr(l.h, 100), 1, 200) } : {}),
+    ...(l.anchor === 'center' ? { anchor: 'center' } : {}),
+    ...(l.z !== undefined ? { z: lim(numOr(l.z, 0), -10, 50) } : {}),
+    ...(l.opacity !== undefined ? { opacity: lim(numOr(l.opacity, 1), 0, 1) } : {}),
+    ...(l.radius !== undefined ? { radius: lim(numOr(l.radius, 0), 0, 999) } : {}),
+    ...(l.rotate !== undefined ? { rotate: lim(numOr(l.rotate, 0), -360, 360) } : {}),
+    ...(l.blur !== undefined ? { blur: lim(numOr(l.blur, 0), 0, 60) } : {}),
+    ...(l.shadow ? { shadow: l.shadow === true ? true : clip(l.shadow, 80) } : {}),
+    ...(['normal', 'screen', 'overlay', 'multiply', 'soft-light'].includes(l.blend) ? { blend: l.blend } : {})
+  };
+  if (l.border && typeof l.border === 'object') {
+    base.border = { width: lim(numOr(l.border.width, 2), 1, 20), color: colorOr(l.border.color, 'rgba(255,255,255,.2)') };
+  }
+  if (l.enter && typeof l.enter === 'object') {
+    base.enter = {
+      type: ENTERS.includes(l.enter.type) ? l.enter.type : 'fade',
+      delay: lim(numOr(l.enter.delay, 0), 0, sceneDur),
+      duration: lim(numOr(l.enter.duration, 0.4), 0.05, 5)
+    };
+  }
+  if (l.exit && typeof l.exit === 'object') {
+    base.exit = {
+      type: EXITS.includes(l.exit.type) ? l.exit.type : 'none',
+      duration: lim(numOr(l.exit.duration, 0.25), 0.05, 3)
+    };
+  }
+  if (l.motion && typeof l.motion === 'object') {
+    const m = {};
+    for (const k of ['zoomFrom', 'zoomTo', 'panXFrom', 'panXTo', 'panYFrom', 'panYTo', 'rotateFrom', 'rotateTo', 'floatAmp', 'floatSpeed']) {
+      if (l.motion[k] !== undefined && Number.isFinite(Number(l.motion[k]))) m[k] = lim(Number(l.motion[k]), -400, 400);
+    }
+    if (Object.keys(m).length) base.motion = m;
+  }
+
+  if (kind === 'media') {
+    const a = asset(l.src || l.media);
+    if (!a || a.kind === 'audio') return null;
+    const rate = lim(numOr(l.rate, 1), 0.25, 4);
+    let from = Math.max(0, numOr(l.from, 0));
+    if (a.kind === 'video' && a.duration && from >= a.duration - 0.3) from = Math.max(0, a.duration - 1);
+    const defaultVol = hasNarration ? 0.25 : 1;
+    const vol = (l.volume !== undefined && l.volume !== null && l.volume !== '') ? lim(Number(l.volume), 0, 1) : defaultVol;
+    return {
+      ...base,
+      src: `assets/${a.name}`,
+      mediaKind: a.kind,
+      fit: ['cover', 'contain', 'blur-fill'].includes(l.fit) ? l.fit : 'cover',
+      pos: clip(l.pos || 'center', 30),
+      from: r1(from),
+      rate,
+      volume: vol,
+      ...(KEN_BURNS.includes(l.kenBurns) ? { kenBurns: l.kenBurns } : {}),
+      ...(['bottom', 'top', 'both', 'radial', 'full'].includes(l.overlayGrad) ? { overlayGrad: l.overlayGrad } : {})
+    };
+  }
+  if (kind === 'text') {
+    const text = clip(l.text, 400);
+    if (!text) return null;
+    return {
+      ...base,
+      text,
+      ...(l.highlight ? { highlight: clip(l.highlight, 80) } : {}),
+      ...(l.highlightColor ? { highlightColor: colorOr(l.highlightColor, '#ffb347') } : {}),
+      anim: ['wordPop', 'wordSlide', 'lineReveal', 'fadeUp', 'typewriter', 'counter', 'scaleIn', 'static'].includes(l.anim) ? l.anim : 'fadeUp',
+      fontSize: lim(numOr(l.fontSize, 58), 16, 260),
+      weight: lim(numOr(l.weight, 800), 300, 900),
+      color: colorOr(l.color, '#ffffff'),
+      ...(Array.isArray(l.gradient) && l.gradient.length >= 2 ? { gradient: [colorOr(l.gradient[0], '#ffffff'), colorOr(l.gradient[1], '#ffb347')] } : {}),
+      align: ['center', 'right', 'left'].includes(l.align) ? l.align : 'center',
+      dir: ['rtl', 'ltr', 'auto'].includes(l.dir) ? l.dir : 'rtl',
+      lineHeight: lim(numOr(l.lineHeight, 1.38), 0.9, 2.4),
+      ...(l.stroke ? { stroke: { width: lim(numOr(l.stroke.width, 2), 0.5, 10), color: colorOr(l.stroke.color, '#000000') } } : {}),
+      ...(l.bg ? { bg: safeFill(l.bg, 'rgba(0,0,0,.6)') } : {}),
+      ...(l.padX !== undefined ? { padX: lim(numOr(l.padX, 26), 0, 120) } : {}),
+      ...(l.padY !== undefined ? { padY: lim(numOr(l.padY, 14), 0, 120) } : {}),
+      ...(l.stagger !== undefined ? { stagger: lim(numOr(l.stagger, 3), 1, 15) } : {})
+    };
+  }
+  if (kind === 'shape') {
+    return {
+      ...base,
+      shape: SHAPES.includes(l.shape) ? l.shape : 'rect',
+      fill: safeFill(l.fill, 'rgba(255,255,255,.1)'),
+      ...(l.accent ? { accent: colorOr(l.accent, '#ffb347') } : {}),
+      ...(l.title ? { title: clip(l.title, 80) } : {}),
+      ...(l.subtitle ? { subtitle: clip(l.subtitle, 100) } : {}),
+      ...(l.count !== undefined ? { count: lim(numOr(l.count, 14), 4, 30) } : {}),
+      ...(l.drawProgress !== undefined ? { drawProgress: !!l.drawProgress } : {})
+    };
+  }
+  if (kind === 'svg') {
+    const elements = (Array.isArray(l.elements) ? l.elements : []).slice(0, 32).map(el => sanitizeSvgEl(el)).filter(Boolean);
+    if (!elements.length) return null;
+    return {
+      ...base,
+      viewBox: clip(l.viewBox || '0 0 200 200', 40),
+      ...(l.drawDuration !== undefined ? { drawDuration: lim(numOr(l.drawDuration, 0.9), 0.1, 6) } : {}),
+      elements
+    };
+  }
+  if (kind === 'list') {
+    const items = (Array.isArray(l.items) ? l.items : []).slice(0, 7).map(it => {
+      if (typeof it === 'string') return { text: clip(it, 110) };
+      if (it && typeof it === 'object' && it.text) return { text: clip(it.text, 110), ...(it.icon ? { icon: clip(it.icon, 6) } : {}), ...(it.value ? { value: clip(it.value, 20) } : {}) };
+      return null;
+    }).filter(Boolean);
+    if (!items.length) return null;
+    return {
+      ...base,
+      items,
+      layout: ['cards', 'minimal', 'vertical'].includes(l.layout) ? l.layout : 'cards',
+      fontSize: lim(numOr(l.fontSize, 46), 20, 90),
+      gap: lim(numOr(l.gap, 22), 6, 80),
+      ...(l.cardBg ? { cardBg: safeFill(l.cardBg, 'rgba(255,255,255,.09)') } : {}),
+      ...(l.cardBorder ? { cardBorder: colorOr(l.cardBorder, 'rgba(255,255,255,.15)') } : {}),
+      ...(l.color ? { color: colorOr(l.color, '#ffffff') } : {})
+    };
+  }
+  if (kind === 'stat') {
+    const value = clip(l.value, 24);
+    if (!value) return null;
+    return {
+      ...base,
+      value,
+      ...(l.label ? { label: clip(l.label, 90) } : {}),
+      ...(l.sub ? { sub: clip(l.sub, 110) } : {}),
+      variant: ['ring', 'bigNumber'].includes(l.variant) ? l.variant : 'ring',
+      ...(l.fontSize ? { fontSize: lim(numOr(l.fontSize, 150), 40, 260) } : {}),
+      ...(l.color ? { color: colorOr(l.color, '#ffffff') } : {})
+    };
+  }
+  return null;
+}
+
 function sanitizeSpec(input, session, fmtKey) {
   let raw = input;
   if (typeof raw === 'string') {
@@ -132,22 +320,73 @@ function sanitizeSpec(input, session, fmtKey) {
   const asset = p => session.assets.find(x => x.name === String(p || '').replace(/^.*assets\//, ''));
   const media = p => { const a = asset(p); return a && a.kind !== 'audio' ? { src: `assets/${a.name}`, kind: a.kind } : undefined; };
   const th = raw?.theme || {};
-  const theme = { bg1: colorOr(th.bg1, '#0b1020'), bg2: colorOr(th.bg2, '#1d1a5c'), accent: colorOr(th.accent, '#ffb347'), text: colorOr(th.text, '#ffffff') };
+  const theme = {
+    bg1: colorOr(th.bg1, '#0b1020'),
+    bg2: colorOr(th.bg2, '#1d1a5c'),
+    accent: colorOr(th.accent, '#ffb347'),
+    accent2: colorOr(th.accent2, '#ef4444'),
+    text: colorOr(th.text, '#ffffff')
+  };
   const na = asset(raw?.narration?.src);
-  const narration = na?.kind === 'audio' ? { src: `assets/${na.name}`, volume: lim(Number(raw.narration.volume) || 1, 0, 1), from: Math.max(0, Number(raw.narration.from) || 0) } : undefined;
-  const cap = (session.assets.some(x => x.kind === 'video') || narration) ? 900 : 90;
+  const narration = na?.kind === 'audio' ? {
+    src: `assets/${na.name}`,
+    volume: lim(numOr(raw.narration.volume, 1), 0, 1),
+    from: Math.max(0, numOr(raw.narration.from, 0))
+  } : undefined;
+  const cap = (session.assets.some(x => x.kind === 'video') || narration) ? 900 : 120;
   const scenes = []; let total = 0;
+
   for (const sc of (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 160)) {
-    let type = String(sc?.type || '').toLowerCase(); if (!TYPES.includes(type)) continue;
-    const o = { type, duration: 4 }; let dur = Number(sc.duration) || 4;
+    if (!sc || typeof sc !== 'object') continue;
+    let dur = numOr(sc.duration, 4);
+
+    if (Array.isArray(sc.layers) && sc.layers.length) {
+      // Custom from-scratch layer composition
+      const layers = sc.layers.slice(0, 28).map(l => sanitizeLayer(l, session, !!narration, dur)).filter(Boolean);
+      if (!layers.length) continue;
+
+      // Clamp scene duration if it contains trimmed video without exceeding clip length
+      for (const l of layers) {
+        if (l.kind === 'media' && l.mediaKind === 'video') {
+          const a = asset(l.src);
+          if (a?.duration) dur = Math.min(dur, Math.max(0.8, (a.duration - (l.from || 0)) / (l.rate || 1)));
+        }
+      }
+      dur = r1(lim(dur, 0.6, 120));
+      if (total + dur > cap) break;
+      total += dur;
+
+      const outScene = {
+        duration: dur,
+        ...(TRANS.includes(sc.transition) ? { transition: sc.transition } : {}),
+        ...(GRADES.includes(sc.grade) ? { grade: sc.grade } : {}),
+        layers
+      };
+      if (sc.bg && typeof sc.bg === 'object') {
+        outScene.bg = {
+          type: ['solid', 'linear', 'radial', 'mesh', 'none'].includes(sc.bg.type) ? sc.bg.type : 'mesh',
+          ...(Array.isArray(sc.bg.colors) ? { colors: sc.bg.colors.slice(0, 3).map(c => colorOr(c, theme.bg1)) } : {}),
+          ...(sc.bg.angle !== undefined ? { angle: numOr(sc.bg.angle, 135) } : {}),
+          ...(sc.bg.animated !== undefined ? { animated: !!sc.bg.animated } : {})
+        };
+      }
+      scenes.push(outScene);
+      continue;
+    }
+
+    // Legacy template fallback
+    let type = String(sc.type || '').toLowerCase();
+    if (!LEGACY_TYPES.includes(type)) continue;
+    const o = { type, duration: 4 };
+    const TEXT_LIMITS = { kicker: 40, title: 90, subtitle: 120, caption: 120, value: 16, label: 80, sub: 100, text: 240, author: 60, cta: 40 };
     for (const [k, n] of Object.entries(TEXT_LIMITS)) if (sc[k] != null && sc[k] !== '') o[k] = clip(sc[k], n);
     if (Array.isArray(sc.items)) o.items = sc.items.slice(0, 6).map(x => clip(x, 80)).filter(Boolean);
     if (sc.media) o.media = media(sc.media);
     if (type === 'clip') {
       if (o.media?.kind !== 'video') { if (o.media) { o.type = type = 'media'; } else continue; }
       else {
-        const a = asset(sc.media); let from = Math.max(0, Number(sc.from) || 0); const speed = lim(Number(sc.speed) || 1, 0.25, 4);
-        if (a.duration) { if (from >= a.duration - 0.3) from = Math.max(0, a.duration - 1); dur = Math.min(dur, (a.duration - from) / speed); }
+        const a = asset(sc.media); let from = Math.max(0, numOr(sc.from, 0)); const speed = lim(numOr(sc.speed, 1), 0.25, 4);
+        if (a?.duration) { if (from >= a.duration - 0.3) from = Math.max(0, a.duration - 1); dur = Math.min(dur, (a.duration - from) / speed); }
         o.from = r1(from); o.speed = speed;
       }
     }
@@ -155,36 +394,192 @@ function sanitizeSpec(input, session, fmtKey) {
     o.duration = r1(lim(dur, type === 'clip' ? 0.5 : 1.5, type === 'clip' ? 120 : 12));
     if (total + o.duration > cap) break; total += o.duration;
     if (TRANS.includes(sc.transition)) o.transition = sc.transition;
-    o.volume = lim(Number(sc.volume) || 0, 0, 1);
+    const defaultVol = narration ? 0.25 : 1;
+    o.volume = (sc.volume !== undefined && sc.volume !== null && sc.volume !== '') ? lim(Number(sc.volume), 0, 1) : defaultVol;
     scenes.push(o);
   }
+
   if (!scenes.length) throw Object.assign(new Error('لم يحتوِ الرد على مشاهد صالحة.'), { status: 502, code: 400 });
+
   const ma = asset(raw?.music?.src);
-  const music = ma?.kind === 'audio' ? { src: `assets/${ma.name}`, volume: lim(Number(raw.music.volume) || 0.3, 0, 1) } : undefined;
+  const music = ma?.kind === 'audio' ? {
+    src: `assets/${ma.name}`,
+    volume: lim(numOr(raw.music.volume, 0.25), 0, 1),
+    fadeIn: lim(numOr(raw.music.fadeIn, 0.6), 0, 5),
+    fadeOut: lim(numOr(raw.music.fadeOut, 1.0), 0, 5),
+    ducking: raw.music.ducking !== false
+  } : undefined;
+
   const captions = (Array.isArray(raw?.captions) ? raw.captions : []).slice(0, 2000)
-    .map(c => ({ from: r2(Math.max(0, Number(c?.from) || 0)), to: r2(Number(c?.to) || 0), text: clip(c?.text, 100) }))
-    .filter(c => c.text && c.to > c.from && c.from < total).map(c => ({ ...c, to: Math.min(c.to, r2(total)) }));
-  const sfx = (Array.isArray(raw?.sfx) ? raw.sfx : []).slice(0, 80).filter(x => SFX.includes(x?.kind) && Number(x.at) >= 0 && Number(x.at) < total)
-    .map(x => ({ at: r2(Number(x.at)), kind: x.kind, volume: lim(Number(x.volume) || 0.6, 0.1, 1) }));
-  return { format: fmtKey, fps: 30, theme, grade: GRADES.includes(raw?.grade) ? raw.grade : 'none', music, narration, captions, sfx, scenes };
+    .map(c => ({
+      from: r2(Math.max(0, numOr(c?.from, 0))),
+      to: r2(numOr(c?.to, 0)),
+      text: clip(c?.text, 120),
+      ...(c?.highlight ? { highlight: clip(c.highlight, 60) } : {})
+    }))
+    .filter(c => c.text && c.to > c.from && c.from < total)
+    .map(c => ({ ...c, to: Math.min(c.to, r2(total)) }));
+
+  const sfx = (Array.isArray(raw?.sfx) ? raw.sfx : []).slice(0, 60)
+    .filter(x => SFX.includes(x?.kind) && Number(x.at) >= 0 && Number(x.at) < total)
+    .map(x => ({ at: r2(Number(x.at)), kind: x.kind, volume: lim(numOr(x.volume, 0.24), 0.05, 0.7) }));
+
+  const overlay = {};
+  if (raw?.overlay && typeof raw.overlay === 'object') {
+    if (raw.overlay.grain) overlay.grain = typeof raw.overlay.grain === 'number' ? lim(raw.overlay.grain, 0.01, 0.2) : 0.06;
+    if (raw.overlay.vignette) overlay.vignette = typeof raw.overlay.vignette === 'number' ? lim(raw.overlay.vignette, 0.1, 0.75) : 0.36;
+    if (raw.overlay.letterbox) overlay.letterbox = true;
+    if (raw.overlay.progressBar) overlay.progressBar = typeof raw.overlay.progressBar === 'object'
+      ? { color: colorOr(raw.overlay.progressBar.color, theme.accent), height: lim(numOr(raw.overlay.progressBar.height, 8), 3, 20), position: raw.overlay.progressBar.position === 'bottom' ? 'bottom' : 'top' }
+      : true;
+    if (raw.overlay.badge?.text) overlay.badge = {
+      text: clip(raw.overlay.badge.text, 30),
+      position: raw.overlay.badge.position === 'top-left' ? 'top-left' : 'top-right',
+      bg: colorOr(raw.overlay.badge.bg, theme.accent2),
+      color: colorOr(raw.overlay.badge.color, '#ffffff')
+    };
+  }
+
+  return {
+    format: fmtKey,
+    fps: 30,
+    theme,
+    grade: GRADES.includes(raw?.grade) ? raw.grade : 'none',
+    captionStyle: CAP_STYLES.includes(raw?.captionStyle) ? raw.captionStyle : 'doc',
+    ...(Object.keys(overlay).length ? { overlay } : {}),
+    music,
+    narration,
+    captions,
+    sfx,
+    scenes
+  };
 }
 
-/* ---------- procedural sound effects (no external files) ---------- */
+function collectSpecAssets(spec) {
+  const names = new Set();
+  for (const sc of spec.scenes || []) {
+    if (sc.media?.src) names.add(sc.media.src.replace('assets/', ''));
+    for (const l of sc.layers || []) {
+      if (l.kind === 'media' && l.src) names.add(l.src.replace('assets/', ''));
+    }
+  }
+  if (spec.music?.src) names.add(spec.music.src.replace('assets/', ''));
+  if (spec.narration?.src) names.add(spec.narration.src.replace('assets/', ''));
+  return names;
+}
+
+/* ---------- Studio-Grade Procedural DSP Sound Effects ---------- */
+function createPinkNoise(seed = 1337) {
+  let s = seed >>> 0;
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const white = (s / 4294967296) * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+    b6 = white * 0.115926;
+    return pink;
+  };
+}
+
+function createBiquad() {
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  return (x, type, fc, q, sr) => {
+    const w0 = 2 * Math.PI * Math.min(sr * 0.45, Math.max(20, fc)) / sr;
+    const alpha = Math.sin(w0) / (2 * Math.max(0.2, q));
+    const cosw = Math.cos(w0);
+    let b0, b1, b2, a0, a1, a2;
+    if (type === 'bandpass') {
+      b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha;
+    } else {
+      b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2; a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha;
+    }
+    const y = (b0 / a0) * x + (b1 / a0) * x1 + (b2 / a0) * x2 - (a1 / a0) * y1 - (a2 / a0) * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+  };
+}
+
 function synthSfx(kind) {
-  const sr = 44100, dur = { whoosh: 0.9, hit: 0.9, riser: 2.2, pop: 0.25 }[kind] || 0.5, n = Math.floor(sr * dur), out = new Float32Array(n);
-  let y = 0, ph = 0, seed = 12345; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296) * 2 - 1;
+  const sr = 44100;
+  const durs = { whoosh: 0.55, swoosh: 0.32, boom: 0.95, hit: 0.75, riser: 1.75, pop: 0.14, chime: 0.9, shutter: 0.18 };
+  const dur = durs[kind] || 0.5;
+  const n = Math.floor(sr * dur);
+  const out = new Float32Array(n);
+  const pink = createPinkNoise(kind.charCodeAt(0) * 997 + 42);
+  const f1 = createBiquad(), f2 = createBiquad();
+  let ph1 = 0, ph2 = 0, ph3 = 0;
+
   for (let i = 0; i < n; i++) {
     const t = i / sr, k = t / dur;
-    if (kind === 'whoosh') { const env = Math.pow(Math.sin(Math.PI * k), 2); y += (0.02 + 0.5 * env) * (rnd() - y); out[i] = y * env * 2.2; }
-    else if (kind === 'hit') { ph += 2 * Math.PI * (45 + 60 * Math.exp(-14 * t)) / sr; out[i] = Math.sin(ph) * Math.exp(-5 * t) + rnd() * Math.exp(-28 * t) * 0.6; }
-    else if (kind === 'riser') { ph += 2 * Math.PI * (180 + 1600 * k * k) / sr; y += 0.3 * (rnd() - y); out[i] = (Math.sin(ph) * 0.35 + (rnd() - y) * 0.45) * Math.pow(k, 2.2) * (k > 0.97 ? (1 - k) / 0.03 : 1); }
-    else { ph += 2 * Math.PI * 900 / sr; out[i] = Math.sin(ph) * Math.exp(-22 * t); }
+    const fadeIn = Math.min(1, t / 0.012);
+    const fadeOut = Math.min(1, (dur - t) / 0.025);
+    const safeEnv = fadeIn * fadeOut;
+    let s = 0;
+
+    if (kind === 'whoosh') {
+      // Smooth dual-stage airy cinema whoosh + warm sub air
+      const bell = Math.pow(Math.sin(Math.PI * k), 1.6);
+      const fc = 180 + 1350 * Math.pow(Math.sin(Math.PI * k), 1.4);
+      const air = f2(f1(pink(), 'bandpass', fc, 1.15, sr), 'lowpass', 2600, 0.7, sr);
+      ph1 += 2 * Math.PI * (65 + 40 * bell) / sr;
+      s = (air * 1.4 + Math.sin(ph1) * 0.14) * bell;
+    } else if (kind === 'swoosh') {
+      // Fast whip-pan transition sweep
+      const env = Math.sin(Math.PI * Math.pow(k, 0.65));
+      const fc = 2100 * Math.exp(-3.6 * k) + 220;
+      const air = f1(pink(), 'bandpass', fc, 1.35, sr);
+      s = air * env * 1.5;
+    } else if (kind === 'boom' || kind === 'hit') {
+      // Warm cinematic sub drop + soft low-mid transient thump (zero harsh static)
+      const fSub = 38 + (kind === 'hit' ? 78 : 68) * Math.exp(-34 * t);
+      ph1 += 2 * Math.PI * fSub / sr;
+      ph2 += 2 * Math.PI * (fSub * 2) / sr;
+      const sub = (Math.sin(ph1) * 0.85 + Math.sin(ph2) * 0.16) * Math.exp((kind === 'hit' ? -4.8 : -3.4) * t);
+      const thump = f1(pink(), 'bandpass', 140, 1.2, sr) * Math.exp(-26 * t) * 0.8;
+      s = sub + thump;
+    } else if (kind === 'riser') {
+      // Breathy atmospheric air swell + warm fifth harmonic shimmer
+      const env = Math.pow(k, 1.85) * (k > 0.92 ? (1 - k) / 0.08 : 1);
+      const fc = 220 + 2400 * k * k;
+      const air = f1(pink(), 'lowpass', fc, 0.9, sr) * 0.85;
+      ph1 += 2 * Math.PI * (196 + 98 * k * 0.25) / sr;
+      ph2 += 2 * Math.PI * (294 + 147 * k * 0.25) / sr;
+      const pad = f2((Math.sin(ph1) + Math.sin(ph2) * 0.6) * 0.22, 'lowpass', 1100, 0.7, sr);
+      s = (air + pad) * env;
+    } else if (kind === 'pop') {
+      // Clean tactile woody bubble pop
+      const fp = 150 + 280 * Math.exp(-95 * t);
+      ph1 += 2 * Math.PI * fp / sr;
+      s = Math.sin(ph1) * Math.exp(-32 * t) * 0.9;
+    } else if (kind === 'chime') {
+      // Warm Rhodes-like editorial bell
+      ph1 += 2 * Math.PI * 523.25 / sr;
+      ph2 += 2 * Math.PI * 1046.5 / sr;
+      ph3 += 2 * Math.PI * 783.99 / sr;
+      const raw = Math.sin(ph1) * Math.exp(-4.2 * t) * 0.7 + Math.sin(ph2) * Math.exp(-9 * t) * 0.22 + Math.sin(ph3) * Math.exp(-5.5 * t) * 0.25;
+      s = f1(raw, 'lowpass', 2400, 0.7, sr);
+    } else {
+      // Crisp double-click camera shutter
+      const c1 = Math.exp(-Math.pow((t - 0.015) / 0.008, 2));
+      const c2 = Math.exp(-Math.pow((t - 0.075) / 0.009, 2)) * 0.75;
+      s = f1(pink(), 'bandpass', 1900, 1.6, sr) * (c1 + c2) * 2.2;
+    }
+    out[i] = Math.tanh(s * 1.15) * safeEnv;
   }
+
   let peak = 0; for (const v of out) peak = Math.max(peak, Math.abs(v));
+  const norm = peak > 0 ? 0.68 / peak : 1;
   const buf = Buffer.alloc(44 + n * 2);
-  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
-  buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(lim(out[i] / (peak || 1) * 0.85, -1, 1) * 32767), 44 + i * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 2, 28);
+  buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(lim(out[i] * norm, -1, 1) * 32767), 44 + i * 2);
   return buf;
 }
 const sfxCache = {};
@@ -207,71 +602,119 @@ function makeZip(files) {
   return Buffer.concat([...parts, cdBuf, end]);
 }
 
-/* ---------- Gemini Files API: lets Gemini actually watch/listen to long media ---------- */
-async function geminiUploadFile(buf, mime, name) {
-  const key = process.env.GEMINI_API_KEY || '';
-  const start = await fetchWithTimeout('https://generativelanguage.googleapis.com/upload/v1beta/files', {
-    method: 'POST',
-    headers: { 'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start', 'X-Goog-Upload-Header-Content-Length': String(buf.length), 'X-Goog-Upload-Header-Content-Type': mime, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ file: { display_name: String(name).slice(0, 60) } })
-  }, 30_000);
-  if (!start.ok) await readJson(start);
-  const url = start.headers.get('x-goog-upload-url'); if (!url) throw new Error('Gemini لم يعطِ رابط رفع.');
-  let f = (await readJson(await fetchWithTimeout(url, { method: 'POST', headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body: buf }, 240_000))).file;
+/* ---------- Gemini Files API: lets Gemini actually watch/listen to media ---------- */
+async function geminiUploadFile(filePath, mime, name) {
+  const ai = getAi();
+  let f = await ai.files.upload({
+    file: filePath,
+    config: { mimeType: mime, displayName: String(name).slice(0, 60) }
+  });
   for (let i = 0; i < 80 && f?.state === 'PROCESSING'; i++) {
     await wait(3000);
-    f = await readJson(await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/${f.name}`, { headers: { 'x-goog-api-key': key } }, 20_000));
+    f = await ai.files.get({ name: f.name });
   }
   if (f?.state !== 'ACTIVE') throw new Error('تعذرت معالجة الملف عند Gemini (الحالة: ' + (f?.state || 'غير معروفة') + ').');
   return { uri: f.uri, mime: f.mimeType || mime, at: Date.now() };
 }
+
 async function prepareFiles(session, jobId) {
-  const out = [], targets = session.assets.filter(a => a.kind === 'video' || (a.kind === 'audio' && (a.duration || 0) > 20)); let i = 0;
+  const out = [];
+  const targets = session.assets.filter(a => a.kind === 'video' || (a.kind === 'audio' && (a.duration || 0) > 5));
+  let i = 0;
   for (const a of targets) {
-    setJob(jobId, { stage: 'gemini', message: `رفع «${a.original}» ليشاهده Gemini (${++i}/${targets.length})…` });
+    setJob(jobId, { stage: 'gemini', message: `رفع «${a.original}» ليشاهده ويسمعه Gemini (${++i}/${targets.length})…` });
     if (!a.gem || Date.now() - a.gem.at > 40 * 3600e3) {
-      let mime = a.mime || 'application/octet-stream'; if (/m4a|mp4a|x-m4a/i.test(mime)) mime = 'audio/mp4';
-      a.gem = await geminiUploadFile(await fs.promises.readFile(path.join(session.dir, a.name)), mime, a.original); saveMeta(session);
+      let mime = a.mime || 'application/octet-stream';
+      if (/m4a|mp4a|x-m4a/i.test(mime)) mime = 'audio/mp4';
+      a.gem = await geminiUploadFile(path.join(session.dir, a.name), mime, a.original);
+      saveMeta(session);
     }
     out.push({ label: `assets/${a.name} (${a.kind === 'video' ? 'فيديو' : 'صوت'} — ${a.original})`, fileUri: a.gem.uri, mime: a.gem.mime });
   }
   return out;
 }
 
+/* ---------- Pro Motion Director & Film Editor Prompt ---------- */
 function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
-  const hasVideo = session.assets.some(a => a.kind === 'video'), longAudio = session.assets.some(a => a.kind === 'audio' && (a.duration || 0) > 20), edit = hasVideo || longAudio;
+  const hasVideo = session.assets.some(a => a.kind === 'video');
+  const hasAudio = session.assets.some(a => a.kind === 'audio');
+  const hasImage = session.assets.some(a => a.kind === 'image');
+  const edit = hasVideo || hasAudio;
+
   const L = [
-    `أنت مخرج ومونتير فيديوهات محترف. صمّم فيديو بنسبة ${fmtKey} عبر وصف JSON (قائمة قرارات المونتاج)، وليس كودًا. الفيديو سيُرسم ويُركَّب تلقائيًا.`,
-    'أعد JSON واحدًا بهذا الشكل:',
-    '{"theme":{"bg1":"#hex","bg2":"#hex","accent":"#hex","text":"#ffffff"},"grade":"cinematic|warm|cool|bw|none","music":{"src":"assets/..","volume":0.15},"narration":{"src":"assets/..","volume":1,"from":0},"captions":[{"from":0.0,"to":2.4,"text":".."}],"sfx":[{"at":3.2,"kind":"whoosh","volume":0.6}],"scenes":[ ... ]}',
-    'أنواع المشاهد (duration بالثواني):',
-    '1) {"type":"title","duration":4,"kicker":"..","title":"..","subtitle":"..","media":"assets/.. (اختياري)","transition":"fade"}',
-    '2) {"type":"bullets","duration":6,"title":"..","items":["..",".."]}',
-    '3) {"type":"media","duration":5,"media":"assets/..","caption":"..","volume":0}  صورة أو فيديو بملء الشاشة',
-    '4) {"type":"stat","duration":4,"value":"92%","label":"..","sub":".."}',
-    '5) {"type":"quote","duration":5,"text":"..","author":".."}',
-    '6) {"type":"split","duration":5,"title":"..","text":"..","media":"assets/.."}',
-    '7) {"type":"outro","duration":4,"title":"..","subtitle":"..","cta":"تابعنا"}',
-    '8) {"type":"clip","duration":3.5,"media":"assets/<فيديو>","from":12.5,"speed":1,"volume":0,"transition":"cut"}  قص جزء من فيديو مرفوع: يبدأ من الثانية from ويستمر duration (بالسرعة speed).',
-    'الانتقالات transition: cut | fade | slide | zoom | wipe | flash. نوّعها بحسب الإيقاع ولا تكررها بنفس الترتيب.',
-    'المؤثرات sfx: whoosh (عند الانتقال/الحركة) | hit (ضربة/تأكيد) | riser (تصاعد قبل لحظة مهمة) | pop (ظهور نص). استخدمها بحكمة عند اللحظات المهمة فقط.',
-    'قواعد الجودة: نصوص قصيرة وقوية بلغة المستخدم؛ ألوان متناسقة؛ لا تكرر نفس النوع مرتين متتاليتين؛ لا تترك لحظة جامدة.'
+    `أنت مخرج موشن جرافيك ومونتير أفلام وثائقية وإعلانية عالمي. مهمتك تصميم فيديو احترافي بنسبة ${fmtKey} **من الصفر** بما يناسب الموضوع والمادة أمامك، عبر بنية طبقات (layers) مرنة تمامًا — لا تستخدم أي قوالب مكررة أو جامدة.`,
+    '',
+    'أعد كائن JSON واحدًا بهذا الهيكل:',
+    '{',
+    '  "theme": {"bg1":"#0a0e1a","bg2":"#1b2447","accent":"#f59e0b","accent2":"#ef4444","text":"#ffffff"},',
+    '  "grade": "cinematic|warm|cool|bw|vintage|moody|vibrant|none",',
+    '  "captionStyle": "doc|viral|karaoke|bold|minimal",',
+    '  "overlay": {"grain":0.05,"vignette":0.35,"progressBar":true,"letterbox":false,"badge":{"text":"..","position":"top-right"}},',
+    '  "music": {"src":"assets/..","volume":0.25,"ducking":true},',
+    '  "narration": {"src":"assets/..","volume":1,"from":0},',
+    '  "captions": [{"from":0.0,"to":2.4,"text":"جملة قصيرة مع كلمة مميزة","highlight":"مميزة"}],',
+    '  "sfx": [{"at":0.0,"kind":"whoosh","volume":0.24}],',
+    '  "scenes": [',
+    '    {',
+    '      "duration": 3.5,',
+    '      "transition": "cut|fade|slide|slideLeft|slideRight|slideUp|zoom|zoomOut|wipe|flash|blurFade",',
+    '      "bg": {"type":"mesh|linear|radial|solid|none","colors":["#..","#..","#.."],"angle":135},',
+    '      "layers": [ ... ]',
+    '    }',
+    '  ]',
+    '}',
+    '',
+    'أنواع الطبقات inside "layers" (كل طبقة لها إحداثيات نسبة مئوية x, y, w, h من 0 إلى 100، وتُرتَّب من الخلف للأمام):',
+    '1) {"kind":"media","src":"assets/..","x":0,"y":0,"w":100,"h":100,"fit":"cover|contain|blur-fill","pos":"center|top|50% 20%","from":0,"rate":1,"volume":1,"kenBurns":"zoomIn|zoomOut|panLeft|panRight","overlayGrad":"bottom|top|both|radial|full","motion":{"zoomFrom":1,"zoomTo":1.12},"enter":{"type":"fade|scale|zoomOut|clipReveal","duration":0.35}}',
+    '   * مهم جدًا للصوت الأصلي: في الفيديو اجعل volume: 1 للحفاظ على الصوت الأصلي للمتحدث/التصفيق/الحدث، أو 0.25 تحت تعليق صوتي (narration)، ولا تضع volume: 0 إلا إذا طلب المستخدم كتم الصوت الأصلي أو استبداله بموسيقى.',
+    '   * عند وضع مقطعين معًا (Split Screen مثل الريلز الوثائقية): ضع طبقة x:0,y:0,w:100,h:50 وطبقة ثانية x:0,y:50,w:100,h:50 + خط فاصل shape:line عند y:49.8!',
+    '   * عند اختلاف أبعاد الفيديو/الصورة عن الإطار: استخدم fit:"blur-fill" لمنع الفراغات السوداء.',
+    '2) {"kind":"shape","shape":"rect|circle|pill|line|divider|glass|glow|grid|dots|particles|lightLeak|lowerThird","x":..,"y":..,"w":..,"h":..,"fill":"..","accent":"#..","radius":24,"title":"(لـ lowerThird)","subtitle":"(لـ lowerThird)","drawProgress":true,"enter":{"type":"slideUp","delay":0.1}}',
+    '3) {"kind":"svg","x":..,"y":..,"w":..,"h":..,"viewBox":"0 0 200 200","drawDuration":0.9,"elements":[{"tag":"path","d":"M..","fill":"none","stroke":"ACCENT","strokeWidth":4,"strokeLinecap":"round","animateDraw":true}],"motion":{"floatAmp":8}}',
+    '   * ارسم أيقونات ورسومات فيكتور وزخارف وخطوط حركة حقيقية من الصفر تناسب الموضوع (قهوة، تكنولوجيا، مصحف/هلال، سهم صاعد، أمواج، إلخ).',
+    '4) {"kind":"text","x":8,"y":40,"w":84,"text":"نص عربي قوي","highlight":"قوي","highlightColor":"#f59e0b","anim":"wordPop|wordSlide|fadeUp|typewriter|counter|static","fontSize":78,"weight":900,"color":"#ffffff","align":"center","stroke":{"width":2,"color":"#000000"},"enter":{"type":"slideUp","delay":0.1}}',
+    '5) {"kind":"list","x":8,"y":28,"w":84,"items":[{"icon":"01","text":"..","value":".."}],"layout":"cards|minimal","fontSize":44,"gap":20}',
+    '6) {"kind":"stat","x":15,"y":25,"w":70,"variant":"ring|bigNumber","value":"94%","label":"..","sub":".."}',
+    '',
+    'قواعد الإخراج والمونتاج الاحترافي:',
+    '- كل مشهد يجب أن يكون مصممًا خصيصًا لفكرة الفيديو (ألوان مناسبة، توزيع عناصر مبتكر، تباين بصري، طبقات عمق: خلفية + ضوء/جزيئات/شبكة + عنصر بصري/SVG + عنوان حركي).',
+    '- الانتقالات: استخدم "cut" في المونتاج السريع (70% من القطعات) و"zoom"/"slideLeft"/"flash"/"blurFade" في نقاط التحول فقط.',
+    '- المؤثرات الصوتية sfx: المتاح (whoosh, swoosh, boom, hit, riser, pop, chime, shutter). استخدمها بحذر وندرة شديدة عند الافتتاحية أو إبراز رقم/لقطة مفصلية فقط وبصوت خافت (volume: 0.18–0.28). لا تضع SFX عند كل مشهد!'
   ];
-  if (!edit) L.push('للفيديوهات القصيرة: 5–8 مشاهد ومجموع 20–45 ثانية ما لم يحدد المستخدم غير ذلك. ابدأ بـ title وانهِ بـ outro.');
+
   if (session.assets.length) {
-    L.push('الملفات المرفوعة (استخدم المسارات كما هي بالضبط ولا تخترع غيرها):');
-    for (const a of session.assets) L.push(`- assets/${a.name} | ${{ image: 'صورة', video: 'فيديو', audio: 'صوت' }[a.kind]} | الاسم الأصلي: ${a.original}${a.duration ? ` | المدة: ${a.duration.toFixed(1)} ث` : ''}`);
-    L.push('الصوت يوضع في music أو narration فقط وليس كمشهد.' + (external ? '' : ' الفيديوهات والتسجيلات الصوتية مرفقة بهذه الرسالة لتشاهدها وتسمعها فعليًا، وصور المعاينة للصور.'));
+    L.push('', 'الملفات المرفوعة المتاحة (استخدم المسارات بالضبط):');
+    for (const a of session.assets) {
+      L.push(`- assets/${a.name} | ${{ image: 'صورة', video: 'فيديو', audio: 'صوت' }[a.kind]} | الاسم الأصلي: ${a.original}${a.duration ? ` | المدة: ${a.duration.toFixed(1)} ث` : ''}`);
+    }
+    L.push('الصوت يوضع في music أو narration فقط.' + (external ? '' : ' الفيديوهات والتسجيلات الصوتية مرفقة مع هذه الرسالة لتشاهدها وتسمعها بالكامل فعليًا.'));
   }
-  if (edit) L.push(
-    'وضع المونتاج الاحترافي (مفعّل لأن هناك فيديو/تسجيل طويل):',
-    '- شاهد الفيديوهات واستمع للصوت فعليًا. اختر أفضل اللحظات وابنِ المونتاج بمشاهد type=clip. احذف الحشو والصمت والأخطاء والتكرار. اجعل اللقطات 1.5–8 ثوانٍ ونوّع بين لقطات واسعة وقريبة، وغيّر الإيقاع (سريع في الحماس، أبطأ في العمق). تأكد أن from + duration×speed لا يتجاوز مدة الفيديو.',
-    '- إن وُجد تعليق صوتي: ضعه في narration، وزامن اللقطات مع معنى الكلام (أظهر ما يتحدث عنه)، وأضف captions بتوقيت دقيق من الكلام الفعلي (كل سطر ≤ 7 كلمات ومدته 1–3 ثوانٍ، بنفس لغة الكلام). مجموع مدة المشاهد ≈ مدة التعليق (حتى 15 دقيقة).',
-    '- أضف sfx عند الانتقالات المهمة، وmusic بصوت منخفض (0.10–0.2) إن طُلبت موسيقى، وgrade موحد يناسب الأسلوب. لا تستخدم صورًا ثابتة بتكبير وهمي كبديل عن حركة الفيديو.',
-    '- إن لم تُحدَّد مدة، اجعل الناتج أقصر من الأصل بكثير ومشوقًا.'
-  );
-  if (currentSpec) L.push('الفيديو الحالي (عدّله حسب الطلب مع الحفاظ على الباقي، وأعد الـ JSON كاملًا):', JSON.stringify(currentSpec), 'طلب التعديل: ' + message);
-  else L.push('طلب المستخدم: ' + message);
+
+  if (edit) {
+    L.push(
+      '',
+      'وضع المونتاج الوثائقي والسينمائي المتقدم (مفعّل):',
+      '- شاهد الفيديو واستمع للصوت الأصلي بالكامل بدقة. احذف الصمت والحشو واللقطات المهزوزة.',
+      '- ابدأ بـ Hook بصري قوي في أول 2–3.5 ثوانٍ (مثلاً Split Screen مكدّس يجمع لقطتين قويتين + عنوان خطّاف أو Highlight + قطع سريع).',
+      '- حافظ على الصوت الأصلي للمتحدث/الحدث (volume: 1) في اللقطات الحوارية أو التفاعلية، وازنه مع الموسيقى (ducking: true).',
+      '- قطّع بإيقاع حيوي (1.5–4.5 ثوانٍ للقطات السريعة، وأطول قليلاً للجمل المؤثرة)، ونوّع بين لقطة عامة وتقريب ديناميكي (motion: {zoomFrom: 1, zoomTo: 1.12} أو {zoomFrom: 1.15, zoomTo: 1.02}) واستخدم lowerThird لتعريف الشخصيات أو الأماكن.',
+      '- أضف captions دقيقة متزامنة مع الكلام الفعلي (كل سطر 3–7 كلمات، مع تحديد كلمة محورية في "highlight" واختيار captionStyle: "doc" أو "viral").',
+      '- فعّل overlay: {"grain": 0.05, "vignette": 0.32, "progressBar": true} لطابع وثائقي فخم.'
+    );
+  } else {
+    L.push(
+      '',
+      'وضع الموشن جرافيك من الصفر:',
+      '- اصنع 5–8 مشاهد مترابطة بإيقاع متصاعد (مجموع 22–45 ثانية ما لم يُطلب غير ذلك)، بحيث يختلف كل مشهد في تكوينه المكاني (x,y,w,h) عن سابقه.',
+      hasImage ? '- ادمج الصور المرفوعة بإبداع (كروت زجاجية، تقسيم قطري/نصفي، خلفية blur-fill، حركة Ken Burns، مع نصوص SVG وشارات حركية).' : '- ارسم عناصر SVG أصلية مخصصة للموضوع في كل مشهد، واستخدم النصوص الحركية (wordPop / wordSlide / counter) والجزيئات والإضاءات (glow / lightLeak) لصناعة فيديو يبدو كإنتاج استوديو محترف.'
+    );
+  }
+
+  if (currentSpec) {
+    L.push('', 'الفيديو الحالي (عدّله حسب طلب المستخدم مع الحفاظ على باقي الجودة، وأعد JSON الكامل):', JSON.stringify(currentSpec), 'طلب التعديل: ' + message);
+  } else {
+    L.push('', 'طلب المستخدم: ' + message);
+  }
   L.push(external ? 'أعد الـ JSON فقط داخل كتلة واحدة ```json بلا أي شرح.' : 'أعد JSON فقط بلا Markdown أو شرح.');
   return L.join('\n');
 }
@@ -279,22 +722,31 @@ function buildPrompt(session, message, currentSpec, fmtKey, external = false) {
 async function generateSpec(prompt, jobId, session, fmtKey, images = [], big = false) {
   let lastError;
   for (let attempt = 1; attempt <= MAX_GEMINI_ATTEMPTS; attempt++) {
-    setJob(jobId, { stage: attempt === 1 ? 'gemini' : 'gemini_retry', attempt, message: attempt === 1 ? 'جارٍ تصميم المشهد…' : `إعادة المحاولة ${attempt}/${MAX_GEMINI_ATTEMPTS}…`, terminal: false });
+    setJob(jobId, {
+      stage: attempt === 1 ? 'gemini' : 'gemini_retry',
+      attempt,
+      message: attempt === 1 ? 'جارٍ إخراج المشاهد من الصفر…' : `إعادة المحاولة ${attempt}/${MAX_GEMINI_ATTEMPTS}…`,
+      terminal: false
+    });
     const t0 = Date.now();
     try {
-      const data = await callGemini(activeModel, prompt, big ? 300_000 : GEMINI_TIMEOUT_MS, undefined, images, big ? 40000 : 12000);
-      if (data.status && !['completed', 'COMPLETED'].includes(data.status)) throw Object.assign(new Error('Gemini status: ' + data.status), { status: data.status === 'failed' ? 503 : undefined });
-      const text = extractInteractionText(data);
+      const text = await callGemini(activeModel, prompt, big ? 300_000 : GEMINI_TIMEOUT_MS, images, true);
       if (!text) throw new Error('Gemini returned an empty response.');
       const spec = sanitizeSpec(text, session, fmtKey);
-      console.log(`[Gemini] job=${jobId} attempt=${attempt} ms=${Date.now() - t0} ok scenes=${spec.scenes.length}`);
+      console.log(`[Gemini] model=${activeModel} job=${jobId} attempt=${attempt} ms=${Date.now() - t0} ok scenes=${spec.scenes.length}`);
       return spec;
     } catch (e) {
       lastError = e;
-      console.error(`[Gemini] job=${jobId} attempt=${attempt} ms=${Date.now() - t0} status=${e.status || 'net'} ${String(e.message).slice(0, 200)}`);
+      console.error(`[Gemini] model=${activeModel} job=${jobId} attempt=${attempt} ms=${Date.now() - t0} status=${e.status || 'net'} ${String(e.message).slice(0, 220)}`);
       const bad = (e.status === 404 || e.status === 400) && /model|not found|not supported/i.test(String(e.message));
       const busy = [429, 503, 504].includes(e.status) || /high demand|overload/i.test(String(e.message));
-      if (bad || busy) { const next = MODEL_FALLBACKS[(MODEL_FALLBACKS.indexOf(activeModel) + 1) % MODEL_FALLBACKS.length]; if (next !== activeModel) { activeModel = next; if (bad) { attempt--; continue; } } }
+      if (bad || busy) {
+        const next = MODEL_FALLBACKS[(MODEL_FALLBACKS.indexOf(activeModel) + 1) % MODEL_FALLBACKS.length];
+        if (next !== activeModel) {
+          activeModel = next;
+          if (bad) { attempt--; continue; }
+        }
+      }
       if (!isRetryable(e) || attempt === MAX_GEMINI_ATTEMPTS) break;
       const d = retryDelayMs(e, attempt);
       setJob(jobId, { stage: 'gemini_retry', message: `Gemini مشغول. إعادة المحاولة ${attempt + 1}/${MAX_GEMINI_ATTEMPTS} بعد ${Math.ceil(d / 1000)} ثوانٍ…` });
@@ -326,12 +778,13 @@ async function runScene(jobId, session, message, spec, fmtKey) {
     catch (e) { throw new Error('تعذر رفع الملفات إلى Gemini للتحليل: ' + safeUserError(e)); }
     const thumbs = sessionImages(session).filter(im => !files.some(f => f.label.startsWith(im.label.split(' ')[0])));
     const out = await generateSpec(buildPrompt(session, message, spec, fmtKey), jobId, session, fmtKey, [...files, ...thumbs], files.length > 0);
-    setJob(jobId, { stage: 'scene_ready', message: spec ? 'تم تعديل الفيديو.' : files.length ? `تم المونتاج: ${out.scenes.length} مشهد.` : 'المشاهد جاهزة.', spec: out, terminal: true });
+    setJob(jobId, { stage: 'scene_ready', message: spec ? 'تم تعديل الفيديو.' : files.length ? `تم المونتاج: ${out.scenes.length} مشهد احترافي.` : `تم تصميم ${out.scenes.length} مشاهد مخصصة من الصفر.`, spec: out, terminal: true });
   } catch (e) { setJob(jobId, { stage: 'failed', message: e.message, error: e.message, terminal: true }); }
 }
+
 async function runRender(jobId, session, spec, fmtKey) {
   try {
-    const names = new Set(); spec.scenes.forEach(sc => sc.media && names.add(sc.media.src.replace('assets/', ''))); if (spec.music) names.add(spec.music.src.replace('assets/', '')); if (spec.narration) names.add(spec.narration.src.replace('assets/', ''));
+    const names = collectSpecAssets(spec);
     setJob(jobId, { stage: 'upload', message: 'رفع بيانات الفيديو إلى GitHub…' });
     await uploadFile(`scenes/${jobId}/props.json`, Buffer.from(JSON.stringify({ spec }), 'utf8'), jobId);
     let i = 0;
@@ -340,7 +793,9 @@ async function runRender(jobId, session, spec, fmtKey) {
       setJob(jobId, { stage: 'upload', message: `رفع الملفات ${++i}/${names.size}: ${a?.original || name}` });
       await uploadFile(`scenes/${jobId}/assets/${name}`, await fs.promises.readFile(path.join(session.dir, name)), jobId);
     }
-    for (const k of new Set((spec.sfx || []).map(x => x.kind))) await uploadFile(`scenes/${jobId}/assets/sfx-${k}.wav`, sfxBuf(k), jobId);
+    for (const k of new Set((spec.sfx || []).map(x => x.kind))) {
+      await uploadFile(`scenes/${jobId}/assets/sfx-${k}.wav`, sfxBuf(k), jobId);
+    }
     setJob(jobId, { stage: 'dispatch', message: 'تشغيل محرك الرندر…' });
     await dispatchWorkflow(jobId, FORMATS[fmtKey]);
     setJob(jobId, { stage: 'queued', message: 'قبل GitHub المهمة. ننتظر بدء التشغيل…', dispatchedAt: new Date().toISOString(), terminal: false, actionsUrl: `https://github.com/${OWNER}/${REPO}/actions` });
@@ -394,8 +849,9 @@ app.post('/api/upload', express.raw({ type: () => true, limit: MAX_UPLOAD }), as
     const asset = { name, kind, original, size: req.body.length, duration, mime };
     s.assets.push(asset); saveMeta(s);
     res.json({ success: true, asset: pub(asset) });
-  } catch (e) { fail(res, e.type === 'entity.too.large' ? Object.assign(e, { code: 413, message: 'الملف أكبر من 40 ميغابايت.' }) : e); }
+  } catch (e) { fail(res, e.type === 'entity.too.large' ? Object.assign(e, { code: 413, message: 'الملف أكبر من 100 ميغابايت.' }) : e); }
 });
+
 app.delete('/api/assets/:sid/:name', (req, res) => {
   try {
     const s = getSession(cleanSid(req.params.sid)); const a = s.assets.find(x => x.name === req.params.name);
@@ -403,6 +859,7 @@ app.delete('/api/assets/:sid/:name', (req, res) => {
     res.json({ success: true });
   } catch (e) { fail(res, e); }
 });
+
 app.get('/api/assets/:sid/:name', (req, res) => {
   try {
     const s = getSession(cleanSid(req.params.sid));
@@ -416,7 +873,7 @@ app.post('/api/thumbs', (req, res) => {
     const s = getSession(cleanSid(req.body?.sessionId)); const a = s.assets.find(x => x.name === req.body?.name);
     if (!a) throw Object.assign(new Error('الملف غير موجود.'), { code: 404 });
     const pre = 'data:image/jpeg;base64,';
-    a.thumbs = (Array.isArray(req.body?.frames) ? req.body.frames : []).slice(0, 3).filter(f => typeof f === 'string' && f.startsWith(pre) && f.length < 220000).map(f => f.slice(pre.length));
+    a.thumbs = (Array.isArray(req.body?.frames) ? req.body.frames : []).slice(0, 8).filter(f => typeof f === 'string' && f.startsWith(pre) && f.length < 260000).map(f => f.slice(pre.length));
     saveMeta(s); res.json({ success: true, count: a.thumbs.length });
   } catch (e) { fail(res, e); }
 });
@@ -424,7 +881,6 @@ app.post('/api/thumbs', (req, res) => {
 const fmtOf = v => (FORMATS[v] ? v : '9:16');
 const specOf = (s, v, fk) => { try { return v ? sanitizeSpec(v, s, fk) : null; } catch { return null; } };
 
-// Prompt mode: build a ready-to-paste prompt for any external AI (no Gemini call).
 app.post('/api/prompt', (req, res) => {
   try {
     const s = getSession(cleanSid(req.body?.sessionId)); const fk = fmtOf(req.body?.format);
@@ -434,7 +890,6 @@ app.post('/api/prompt', (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-// Import JSON pasted from an external AI.
 app.post('/api/import', (req, res) => {
   try {
     const s = getSession(cleanSid(req.body?.sessionId));
@@ -450,7 +905,7 @@ app.post('/api/chat', (req, res) => {
     if (message.length < 2) throw Object.assign(new Error('اكتب رسالة أوضح.'), { code: 400 });
     if (message.length > 2000) throw Object.assign(new Error('الرسالة طويلة (الحد 2000 حرف).'), { code: 400 });
     const jobId = newId();
-    setJob(jobId, { type: 'scene', stage: 'gemini', message: 'جارٍ تصميم المشاهد…', terminal: false });
+    setJob(jobId, { type: 'scene', stage: 'gemini', message: 'جارٍ إخراج المشاهد من الصفر…', terminal: false });
     res.status(202).json({ success: true, jobId });
     runScene(jobId, s, message, specOf(s, req.body?.spec, fk), fk);
   } catch (e) { fail(res, e); }
@@ -468,19 +923,30 @@ app.post('/api/render', (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.get('/api/sfx/:kind.wav', (req, res) => { if (!SFX.includes(req.params.kind)) return res.status(404).end(); res.type('audio/wav').send(sfxBuf(req.params.kind)); });
+app.get('/api/sfx/:kind.wav', (req, res) => {
+  if (!SFX.includes(req.params.kind)) return res.status(404).end();
+  res.type('audio/wav').send(sfxBuf(req.params.kind));
+});
 
-// Export a ready-to-open Remotion Studio project.
 app.post('/api/studio', async (req, res) => {
   try {
     const s = getSession(cleanSid(req.body?.sessionId)); const spec = sanitizeSpec(req.body?.spec, s, fmtOf(req.body?.format));
     const rd = f => fs.readFileSync(path.join(__dirname, f));
-    const files = [{ name: 'remotion/package.json', data: rd('remotion/package.json') }, { name: 'remotion/src/index.js', data: rd('remotion/src/index.js') }, { name: 'shared/scenes.js', data: rd('shared/scenes.js') },
+    const files = [
+      { name: 'remotion/package.json', data: rd('remotion/package.json') },
+      { name: 'remotion/src/index.js', data: rd('remotion/src/index.js') },
+      { name: 'shared/scenes.js', data: rd('shared/scenes.js') },
       { name: 'remotion/props.json', data: Buffer.from(JSON.stringify({ spec }, null, 2)) },
-      { name: 'README.txt', data: Buffer.from('1) cd remotion\n2) npm install\n3) npm run studio   (واجهة Remotion Studio مع مشروعك)\n4) npm run render    (تصدير out.mp4)\n') }];
-    const names = new Set(); spec.scenes.forEach(sc => sc.media && names.add(sc.media.src.replace('assets/', ''))); [spec.music, spec.narration].forEach(m => m && names.add(m.src.replace('assets/', '')));
+      { name: 'README.txt', data: Buffer.from('1) cd remotion\n2) npm install\n3) npm run studio   (واجهة Remotion Studio مع مشروعك)\n4) npm run render    (تصدير out.mp4)\n') }
+    ];
+    const names = collectSpecAssets(spec);
     let size = 0;
-    for (const n of names) { const d = await fs.promises.readFile(path.join(s.dir, n)); size += d.length; if (size > 250 * 1024 * 1024) throw Object.assign(new Error('الملفات أكبر من أن تُصدَّر دفعة واحدة.'), { code: 413 }); files.push({ name: `remotion/public/assets/${n}`, data: d }); }
+    for (const n of names) {
+      const d = await fs.promises.readFile(path.join(s.dir, n));
+      size += d.length;
+      if (size > 250 * 1024 * 1024) throw Object.assign(new Error('الملفات أكبر من أن تُصدَّر دفعة واحدة.'), { code: 413 });
+      files.push({ name: `remotion/public/assets/${n}`, data: d });
+    }
     for (const k of new Set((spec.sfx || []).map(x => x.kind))) files.push({ name: `remotion/public/assets/sfx-${k}.wav`, data: sfxBuf(k) });
     res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="remotion-studio-project.zip"' }).end(makeZip(files));
   } catch (e) { fail(res, e); }
@@ -510,6 +976,7 @@ function extractFirstFileFromZip(b) {
   const data = b.slice(start, start + csize);
   return { name, data: method === 8 ? zlib.inflateRawSync(data) : data };
 }
+
 app.get('/api/download/:jobId', async (req, res) => {
   try {
     const job = jobs.get(req.params.jobId);
@@ -522,18 +989,24 @@ app.get('/api/download/:jobId', async (req, res) => {
     const zip = Buffer.from(await r.arrayBuffer());
     try {
       const f = extractFirstFileFromZip(zip);
-      res.set({ 'Content-Type': 'video/mp4', 'Content-Disposition': `attachment; filename="video-${job.jobId}.mp4"`, 'Content-Length': f.data.length }); return res.end(f.data);
-    } catch { res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="video-${job.jobId}.zip"` }); return res.end(zip); }
+      res.set({ 'Content-Type': 'video/mp4', 'Content-Disposition': `attachment; filename="video-${job.jobId}.mp4"`, 'Content-Length': f.data.length });
+      return res.end(f.data);
+    } catch {
+      res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="video-${job.jobId}.zip"` });
+      return res.end(zip);
+    }
   } catch (e) { res.status(502).send('تعذر تنزيل الفيديو: ' + e.message); }
 });
 
 app.get('/health', (_q, res) => res.json({ ok: true, model: activeModel }));
 app.get('/api/diagnose', async (_q, res) => {
-  const out = { env: { GEMINI_API_KEY: !!process.env.GEMINI_API_KEY, GITHUB_TOKEN: !!process.env.GITHUB_TOKEN, GITHUB_OWNER: OWNER || null, GITHUB_REPO: REPO || null, GITHUB_BRANCH: BRANCH, model: activeModel, geminiMode: GEMINI_API_MODE }, gemini: {}, github: null, workflow: null };
-  for (const mode of ['generate', 'interactions']) {
-    const t0 = Date.now();
-    try { const d = await callGemini(activeModel, 'Reply with the single word: ok', 25_000, mode); out.gemini[mode] = { ok: true, ms: Date.now() - t0, text: extractInteractionText(d).slice(0, 40) }; }
-    catch (e) { out.gemini[mode] = { ok: false, ms: Date.now() - t0, status: e.status || null, error: String(e.message).slice(0, 300) }; }
+  const out = { env: { GEMINI_API_KEY: !!process.env.GEMINI_API_KEY, GITHUB_TOKEN: !!process.env.GITHUB_TOKEN, GITHUB_OWNER: OWNER || null, GITHUB_REPO: REPO || null, GITHUB_BRANCH: BRANCH, model: activeModel }, gemini: null, github: null, workflow: null };
+  const t0 = Date.now();
+  try {
+    const text = await callGemini(activeModel, '{"ok":true}', 25_000, [], false);
+    out.gemini = { ok: true, ms: Date.now() - t0, text: String(text).slice(0, 60) };
+  } catch (e) {
+    out.gemini = { ok: false, ms: Date.now() - t0, status: e.status || null, error: String(e.message).slice(0, 300) };
   }
   try {
     const r = await githubJson(apiBase()); out.github = { ok: true, repo: r.full_name, canPush: r.permissions?.push ?? 'unknown' };
@@ -542,4 +1015,4 @@ app.get('/api/diagnose', async (_q, res) => {
   res.json(out);
 });
 
-app.listen(PORT, () => console.log(`AI Video Factory listening on port ${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`AI Video Factory listening on port ${PORT}`));

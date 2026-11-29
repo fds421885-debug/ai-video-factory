@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>استوديو الفيديو بالذكاء الاصطناعي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700;900&family=Noto+Sans+Arabic:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#070b14;--panel:#0f1626;--panel2:#141d31;--line:#243049;--tx:#eef2fb;--mut:#93a0ba;--acc:#7c5cff;--acc2:#22d3ee;--ok:#34d399;--bad:#f87171}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -23,6 +26,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
 #box{flex:1;min-height:0;display:grid;place-items:center}
 #stage{position:relative;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 20px 50px #0009;border:1px solid var(--line)}
 #stage .pv{position:absolute;top:0;left:0;transform-origin:top left;cursor:pointer}
+#unmuteHint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#0f1626dd;border:1px solid var(--acc);color:#fff;padding:6px 14px;border-radius:999px;font:700 12px inherit;cursor:pointer;z-index:20;display:none;backdrop-filter:blur(6px)}
 #empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:13px;padding:20px;line-height:1.9}
 .bar{display:flex;gap:8px}
 .btn{flex:1;border:0;border-radius:13px;padding:13px;font:700 14px inherit;color:#fff;cursor:pointer;background:linear-gradient(135deg,var(--acc),#5b8cff)}
@@ -73,8 +77,8 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
 </header>
 <main>
   <section class="card prev">
-    <div id="box"><div id="stage"><div id="empty">المعاينة ستظهر هنا<br>اكتب فكرة الفيديو في المحادثة</div></div></div>
-    <div class="bar"><button class="btn sec" id="replay" disabled title="إعادة التشغيل">↻</button><button class="btn sec" id="studio" disabled title="تصدير مشروع Remotion Studio">🎛️</button><button class="btn" id="render" disabled>🎞️ إنتاج فيديو MP4</button></div>
+    <div id="box"><div id="stage"><div id="empty">المعاينة ستظهر هنا<br>اكتب فكرة الفيديو في المحادثة</div><button id="unmuteHint" type="button">🔇 اضغط لتفعيل الصوت</button></div></div>
+    <div class="bar"><button class="btn sec" id="replay" disabled title="إعادة التشغيل">↻</button><button class="btn sec" id="muteBtn" disabled title="كتم / تفعيل الصوت">🔊</button><button class="btn sec" id="studio" disabled title="تصدير مشروع Remotion Studio">🎛️</button><button class="btn" id="render" disabled>🎞️ إنتاج فيديو MP4</button></div>
   </section>
   <section class="card chat">
     <div id="msgs"></div>
@@ -91,7 +95,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
-<script type="module">import {makeVideo} from '/scenes.js';window.makeVideo=makeVideo;window.dispatchEvent(new Event('scenes-ready'));</script>
+<script type="module">import {makeVideo, computeMusicVolume} from '/scenes.js';window.makeVideo=makeVideo;window.computeMusicVolume=computeMusicVolume;window.dispatchEvent(new Event('scenes-ready'));</script>
 <script>
 const $=id=>document.getElementById(id);
 const FM={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080]};
@@ -110,26 +114,55 @@ function setWork(d,text,pct){d.querySelector('span').textContent=text;if(pct)d.q
 function suggestions(){const s=$('sugg');s.innerHTML='';if(st.spec||busy)return;(assets.some(a=>a.kind==='video')?['منتج هذه اللقطات مونتاجًا سينمائيًا احترافيًا مع مؤثرات وموسيقى','اختر أفضل اللحظات في فيديو قصير مشوّق مع ترجمة']:['إعلان لمنتج قهوة فاخرة','فيديو تعريفي عن شركتي بألوان زرقاء','تهنئة بعيد ميلاد مع صورة أرفقها']).forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('inp').value=t;$('inp').focus()};s.appendChild(b)})}
 
 /* ---- preview (same templates as the final render) ---- */
-let player=null;
+let player=null,userMuted=false;
 function fit(){const [w,hh]=FM[st.fmt],box=$('box');const maxH=innerWidth<=860?Math.min(innerHeight*.48,520):Math.max(260,box.clientHeight-4);const W=Math.min(box.clientWidth-4,maxH*w/hh);const s=$('stage');s.style.width=W+'px';s.style.height=(W*hh/w)+'px';const f=s.querySelector('.pv');if(f){f.style.width=w+'px';f.style.height=hh+'px';f.style.transform=`scale(${W/w})`}}
 const assetUrl=p=>`/api/assets/${st.sid}/${String(p).replace(/^assets\//,'')}`;
 function startPlayer(host,spec){const R=window.React,e=R.createElement,fps=30;const [w,hh]=FM[spec.format]||FM['9:16'];
-  const total=Math.max(1,spec.scenes.reduce((a,s)=>a+Math.round(s.duration*fps),0));const FC=R.createContext(0);
+  const total=Math.max(1,spec.scenes.reduce((a,s)=>a+Math.round((s.duration||4)*fps),0));const FC=R.createContext(0);
+  const vids=new Set();let frame=0,last=performance.now(),playing=true,shown=-1,raf,blockedSound=false;
+  const showHint=v=>{$('unmuteHint').style.display=v?'block':'none'};
+  const syncVid=(v,vol,rate,target)=>{if(!v)return;const effVol=userMuted?0:Math.min(1,Math.max(0,vol));v.volume=effVol;v.muted=userMuted||effVol<=0.001||blockedSound;v.playbackRate=rate||1;
+    if(v.readyState>=1&&Math.abs(v.currentTime-target)>0.28){try{v.currentTime=target}catch{}}
+    if(playing&&v.paused){v.play().catch(()=>{if(!v.muted){blockedSound=true;v.muted=true;showHint(true);v.play().catch(()=>{})}})}
+    else if(!playing&&!v.paused){v.pause()}};
   const env={useFrame:()=>R.useContext(FC),useCfg:()=>({fps,width:w,height:hh,durationInFrames:total}),
     Sequence:({from,durationInFrames,children})=>{const f=R.useContext(FC);return f<from||f>=from+durationInFrames?null:e(FC.Provider,{value:f-from},children)},
     Audio:()=>null,Img:p=>e('img',{src:assetUrl(p.src),style:p.style}),
-    Video:p=>{const f=R.useContext(FC),ref=R.useRef();R.useEffect(()=>{const v=ref.current,t=(p.from||0)+f/fps*(p.rate||1);if(v&&Math.abs(v.currentTime-t)>.3)v.currentTime=t},[f]);return e('video',{ref,src:assetUrl(p.src),muted:true,playsInline:true,preload:'auto',style:p.style})}};
-  const V=window.makeVideo(R,env),root=ReactDOM.createRoot(host);let frame=0,last=performance.now(),playing=true,shown=-1,raf;
-  const mkA=(src,v)=>{const a=new Audio(src);a.preload='auto';a.volume=Math.min(1,v);return a};
-  const nar=spec.narration&&mkA(assetUrl(spec.narration.src),spec.narration.volume),mus=spec.music&&mkA(assetUrl(spec.music.src),spec.music.volume);
-  const sfx=(spec.sfx||[]).map(x=>({at:x.at,a:mkA('/api/sfx/'+x.kind+'.wav',x.volume)}));let prevT=0;
-  const restartAudio=()=>{if(nar){nar.currentTime=spec.narration.from||0;playing&&nar.play().catch(()=>{})}if(mus){mus.currentTime=0;playing&&mus.play().catch(()=>{})}prevT=0};
+    Video:p=>{const f=R.useContext(FC),ref=R.useRef();const vol=p.volume!==undefined?p.volume:1;const rate=p.rate||1;const target=(p.from||0)+(f/fps)*rate;
+      R.useEffect(()=>{const v=ref.current;if(!v)return;const rec={v,vol,rate};vids.add(rec);
+        const onMeta=()=>{try{v.currentTime=target}catch{};syncVid(v,vol,rate,target)};
+        v.addEventListener('loadedmetadata',onMeta);if(v.readyState>=1)onMeta();
+        return()=>{v.removeEventListener('loadedmetadata',onMeta);v.pause();vids.delete(rec)}},[p.src,p.from]);
+      R.useEffect(()=>{const v=ref.current;if(!v)return;for(const rec of vids)if(rec.v===v){rec.vol=vol;rec.rate=rate}syncVid(v,vol,rate,target)},[f,vol,rate]);
+      return e('video',{ref,src:assetUrl(p.src),playsInline:true,preload:'auto',style:p.style})}};
+  const V=window.makeVideo(R,env),root=ReactDOM.createRoot(host);
+  const mkA=(src,v)=>{const a=new Audio(src);a.preload='auto';a.volume=userMuted?0:Math.min(1,Math.max(0,v));return a};
+  const nar=spec.narration&&mkA(assetUrl(spec.narration.src),spec.narration.volume??1);
+  const mus=spec.music&&mkA(assetUrl(spec.music.src),spec.music.volume??0.25);
+  const sfx=(spec.sfx||[]).map(x=>({at:x.at,vol:x.volume??0.24,a:mkA('/api/sfx/'+x.kind+'.wav',x.volume??0.24)}));let prevT=0;
+  const playA=(a)=>{if(!a||!playing)return;a.muted=userMuted;a.play().catch(()=>{showHint(true)})};
+  const restartAudio=()=>{if(nar){nar.currentTime=spec.narration.from||0;nar.volume=userMuted?0:(spec.narration.volume??1);playA(nar)}
+    if(mus){mus.currentTime=0;mus.volume=userMuted?0:(window.computeMusicVolume?window.computeMusicVolume(spec,0,fps,total):(spec.music.volume??0.25));playA(mus)}prevT=0};
+  const unmuteAll=()=>{blockedSound=false;showHint(false);if(userMuted){userMuted=false;$('muteBtn').textContent='🔊'}
+    vids.forEach(r=>{r.v.muted=r.vol<=0.001;r.v.volume=Math.min(1,Math.max(0,r.vol));if(playing&&r.v.paused)r.v.play().catch(()=>{})});
+    [nar,mus].forEach(a=>{if(a){a.muted=false;if(playing&&a.paused)a.play().catch(()=>{})}})};
+  $('unmuteHint').onclick=e=>{e.stopPropagation();unmuteAll()};
   restartAudio();
-  const tick=t=>{if(playing){frame+=(t-last)*fps/1000;if(frame>=total){frame=0;restartAudio()}const nt=frame/fps;sfx.forEach(x=>{if(prevT<=x.at&&nt>x.at&&nt-x.at<.5){x.a.currentTime=0;x.a.play().catch(()=>{})}});prevT=nt}last=t;const fl=Math.floor(frame);if(fl!==shown){shown=fl;root.render(e(FC.Provider,{value:fl},e(V,{spec})))}raf=requestAnimationFrame(tick)};
-  raf=requestAnimationFrame(tick);host.onclick=()=>{playing=!playing;[nar,mus].forEach(a=>a&&(playing?a.play().catch(()=>{}):a.pause()))};
-  return {stop(){cancelAnimationFrame(raf);[nar,mus,...sfx.map(x=>x.a)].forEach(a=>a&&a.pause());try{root.unmount()}catch{}}}}
+  const tick=t=>{if(playing){frame+=(t-last)*fps/1000;if(frame>=total){frame=0;restartAudio()}const nt=frame/fps;
+    if(mus&&!userMuted&&window.computeMusicVolume)mus.volume=Math.min(1,Math.max(0,window.computeMusicVolume(spec,frame,fps,total)));
+    sfx.forEach(x=>{if(prevT<=x.at&&nt>x.at&&nt-x.at<.5){x.a.currentTime=0;x.a.volume=userMuted?0:x.vol;x.a.muted=userMuted;x.a.play().catch(()=>{})}});prevT=nt}
+    last=t;const fl=Math.floor(frame);if(fl!==shown){shown=fl;root.render(e(FC.Provider,{value:fl},e(V,{spec})))}raf=requestAnimationFrame(tick)};
+  raf=requestAnimationFrame(tick);
+  host.onclick=()=>{if(blockedSound){unmuteAll();return}playing=!playing;
+    vids.forEach(r=>playing?r.v.play().catch(()=>{}):r.v.pause());
+    [nar,mus].forEach(a=>a&&(playing?a.play().catch(()=>{}):a.pause()))};
+  return {setMute(m){userMuted=m;$('muteBtn').textContent=m?'🔇':'🔊';if(!m)blockedSound=false;showHint(false);
+    vids.forEach(r=>{r.v.muted=m||r.vol<=0.001;r.v.volume=m?0:Math.min(1,Math.max(0,r.vol))});
+    if(nar){nar.muted=m;nar.volume=m?0:(spec.narration.volume??1)}
+    if(mus){mus.muted=m;mus.volume=m?0:(window.computeMusicVolume?window.computeMusicVolume(spec,frame,fps,total):(spec.music.volume??0.25))}},
+    stop(){cancelAnimationFrame(raf);showHint(false);vids.forEach(r=>r.v.pause());[nar,mus,...sfx.map(x=>x.a)].forEach(a=>a&&a.pause());try{root.unmount()}catch{}}}}
 function preview(){const s=$('stage');if(player){player.stop();player=null}s.querySelector('.pv')?.remove();
-  $('empty').style.display=st.spec?'none':'grid';$('render').disabled=!st.spec||busy;$('replay').disabled=!st.spec;$('studio').disabled=!st.spec;
+  $('empty').style.display=st.spec?'none':'grid';$('render').disabled=!st.spec||busy;$('replay').disabled=!st.spec;$('studio').disabled=!st.spec;$('muteBtn').disabled=!st.spec;
   if(!st.spec){fit();return}
   if(!window.makeVideo||!window.React||!window.ReactDOM){addEventListener('scenes-ready',preview,{once:true});return}
   const host=document.createElement('div');host.className='pv';s.appendChild(host);st.spec.format=st.fmt;player=startPlayer(host,st.spec);fit()}
@@ -186,14 +219,14 @@ function toJpg(src,w,h){const c=document.createElement('canvas');const k=Math.mi
 function makeThumbs(f){return new Promise(res=>{const url=URL.createObjectURL(f);const done=v=>{URL.revokeObjectURL(url);res(v)};
   if(f.type.startsWith('image/')){const i=new Image();i.onload=()=>{try{done([toJpg(i,i.naturalWidth,i.naturalHeight)])}catch{done([])}};i.onerror=()=>done([]);i.src=url;return}
   if(f.type.startsWith('video/')){const v=document.createElement('video');v.muted=true;v.preload='auto';v.playsInline=true;const out=[];let idx=0,ts=[];
-    v.onloadedmetadata=()=>{const d=v.duration||1;ts=[.1,.5,.9].map(x=>Math.min(d-.05,d*x));v.currentTime=ts[0]};
+    v.onloadedmetadata=()=>{const d=v.duration||1;ts=[.05,.16,.28,.42,.56,.70,.84,.94].map(x=>Math.min(Math.max(0,d-.05),d*x));v.currentTime=ts[0]};
     v.onseeked=()=>{try{out.push(toJpg(v,v.videoWidth,v.videoHeight))}catch{}idx++;if(idx<ts.length)v.currentTime=ts[idx];else done(out)};
-    v.onerror=()=>done(out);setTimeout(()=>done(out),12000);v.src=url;return}
+    v.onerror=()=>done(out);setTimeout(()=>done(out),15000);v.src=url;return}
   done([])})}
 
 /* ---- uploads ---- */
 function mediaDuration(f){return new Promise(res=>{if(!/^(audio|video)\//.test(f.type))return res(null);const el=document.createElement(f.type.startsWith('audio')?'audio':'video');el.preload='metadata';el.onloadedmetadata=()=>{res(isFinite(el.duration)?el.duration:null);URL.revokeObjectURL(el.src)};el.onerror=()=>res(null);el.src=URL.createObjectURL(f)})}
-async function upload(files){for(const f of files){if(f.size>40*1024*1024){msg('a','⚠️ «'+f.name+'» أكبر من 40 ميغابايت. اضغطه أو اختصره ثم أعد الرفع.','err');continue}
+async function upload(files){for(const f of files){if(f.size>100*1024*1024){msg('a','⚠️ «'+f.name+'» أكبر من 100 ميغابايت. اضغطه أو اختصره ثم أعد الرفع.','err');continue}
   const b=working('رفع '+f.name+'…');try{const dur=await mediaDuration(f);
     const r=await fetch(`/api/upload?sid=${st.sid}&name=${encodeURIComponent(f.name)}${dur?'&duration='+dur:''}`,{method:'POST',headers:{'x-file-type':f.type||'application/octet-stream','Content-Type':'application/octet-stream'},body:f});
     const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'فشل الرفع');assets.push(d.asset);chips();setWork(b,'تحليل محتوى الملف…');const fr=await makeThumbs(f);if(fr.length)await fetch('/api/thumbs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,name:d.asset.name,frames:fr})}).catch(()=>{});b.remove();
@@ -206,7 +239,7 @@ function chips(){const c=$('chips');c.innerHTML='';assets.forEach(a=>{const d=do
 /* ---- ui ---- */
 $('studio').onclick=async()=>{if(!st.spec)return;const b=working('تجهيز مشروع Remotion Studio…');try{const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,spec:st.spec,format:st.fmt})});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'تعذر التصدير')}
   const url=URL.createObjectURL(await r.blob());b.remove();const m=msg('a','المشروع جاهز 🎛️ فكّ الضغط على كمبيوتر فيه Node، ثم: cd remotion ← npm install ← npm run studio. ستفتح واجهة Remotion Studio بمشروعك كاملًا.');const a=document.createElement('a');a.className='dl';a.href=url;a.download='remotion-studio-project.zip';a.textContent='⬇️ تحميل المشروع';m.appendChild(document.createElement('br'));m.appendChild(a)}catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}};
-$('send').onclick=send;$('render').onclick=render;$('replay').onclick=preview;
+$('send').onclick=send;$('render').onclick=render;$('replay').onclick=preview;$('muteBtn').onclick=()=>{if(player)player.setMute(!userMuted)};
 $('attach').onclick=()=>$('file').click();$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';upload(fs)};
 $('inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&innerWidth>860){e.preventDefault();send()}});
 $('inp').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(130,e.target.scrollHeight)+'px'});
