@@ -52,6 +52,7 @@ jobs:
         run: |
           npx hyperframes init video-project --non-interactive
           cp "scenes/${{ inputs.job_id }}.html" video-project/index.html
+          if [ -d "scenes/${{ inputs.job_id }}" ]; then cp -r "scenes/${{ inputs.job_id }}/." video-project/; fi
 
       - name: Check composition
         working-directory: video-project

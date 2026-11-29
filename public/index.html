@@ -1,60 +1,161 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>مصنع الفيديو بالذكاء الاصطناعي</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>استوديو الفيديو بالذكاء الاصطناعي</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:28px 16px;background:#0b1220;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}main{max-width:760px;margin:auto}.card{background:#172338;border:1px solid #30415c;border-radius:18px;padding:22px}h1{text-align:center;font-size:25px}p{color:#cbd5e1;line-height:1.9}textarea{width:100%;min-height:145px;resize:vertical;padding:14px;border-radius:11px;border:1px solid #475569;background:#0b1220;color:white;font:16px Tahoma;line-height:1.8}button{width:100%;margin-top:14px;padding:15px;border:0;border-radius:11px;background:#2563eb;color:white;font-size:17px;font-weight:bold;cursor:pointer}button:disabled{opacity:.6;cursor:wait}.panel{display:none;margin-top:20px;padding:18px;border-radius:14px;background:#0b1729;border:1px solid #334155}.panel.show{display:block}.status-head{display:flex;align-items:center;gap:12px}.spinner{width:22px;height:22px;border:3px solid #475569;border-top-color:#60a5fa;border-radius:50%;animation:spin 1s linear infinite;flex:none}.done-icon{font-size:23px}.status-title{font-size:17px;font-weight:bold}.status-msg{color:#cbd5e1;line-height:1.8;margin:10px 0}.elapsed{font-size:13px;color:#94a3b8;font-variant-numeric:tabular-nums}.steps{list-style:none;padding:0;margin:18px 0 8px}.steps li{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #26364d;color:#94a3b8;font-size:14px}.steps li:last-child{border:0}.dot{width:10px;height:10px;border-radius:50%;background:#475569;flex:none}.steps li.active{color:#bfdbfe}.steps li.active .dot{background:#60a5fa;box-shadow:0 0 0 4px #1e3a5f}.steps li.done{color:#86efac}.steps li.done .dot{background:#22c55e}.steps li.failed{color:#fca5a5}.steps li.failed .dot{background:#ef4444}.hint{font-size:13px;color:#94a3b8}.error{color:#fca5a5}.success{color:#86efac}a{color:#93c5fd}.small{font-size:12px;color:#94a3b8;margin-top:12px}
-@keyframes spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
-</style></head>
-<body><main>
-<h1>🎬 مصنع الفيديو بالذكاء الاصطناعي</h1>
-<section class="card">
-<p>اكتب فكرة الفيديو، وسنُظهر لك مراحل العمل مباشرة من توليد المشهد حتى اكتمال الرندر.</p>
-<textarea id="prompt" maxlength="2000" placeholder="مثال: مشهد عمودي عن رائد فضاء يكتشف مدينة مستقبلية..."></textarea>
-<button id="generate">🚀 إنشاء الفيديو</button>
-<div id="error" class="status-msg error" role="alert"></div>
-<section id="progress" class="panel" aria-live="polite">
- <div class="status-head"><div id="indicator" class="spinner"></div><div><div id="stageTitle" class="status-title">بدأنا تجهيز طلبك</div><div id="elapsed" class="elapsed">مرّ 00:00</div></div></div>
- <p id="message" class="status-msg">جارٍ بدء المهمة…</p>
- <ul id="steps" class="steps">
-  <li data-stage="gemini"><span class="dot"></span>إنشاء المشهد بالذكاء الاصطناعي</li>
-  <li data-stage="upload"><span class="dot"></span>رفع المشهد إلى GitHub</li>
-  <li data-stage="queued"><span class="dot"></span>انتظار بدء محرك الرندر</li>
-  <li data-stage="checkout"><span class="dot"></span>تجهيز ملفات المشروع</li>
-  <li data-stage="setup"><span class="dot"></span>تجهيز بيئة التشغيل</li>
-  <li data-stage="install"><span class="dot"></span>تثبيت أدوات الفيديو</li>
-  <li data-stage="check"><span class="dot"></span>فحص محرك الرندر</li>
-  <li data-stage="render"><span class="dot"></span>رندر الفيديو</li>
-  <li data-stage="upload_result"><span class="dot"></span>تجهيز الفيديو للتحميل</li>
-  <li data-stage="completed"><span class="dot"></span>اكتمل الفيديو</li>
- </ul>
- <div id="links"></div>
- <p class="small">تحديث الحالة تلقائي كل 4 ثوانٍ. إذا استغرقت مرحلة الرندر وقتاً، فهذا لا يعني أنها متوقفة؛ سنعرض الخطوة الحالية وحالة GitHub.</p>
-</section>
-<p class="hint"><a href="/api/diagnose" target="_blank">🔍 فحص الإعدادات (Gemini / GitHub)</a></p>
-<p class="hint">لا تضع مفاتيح API في هذه الصفحة؛ تحفظ المفاتيح في إعدادات الخادم فقط.</p>
-</section></main>
+:root{--bg:#070b14;--panel:#0f1626;--panel2:#141d31;--line:#243049;--tx:#eef2fb;--mut:#93a0ba;--acc:#7c5cff;--acc2:#22d3ee;--ok:#34d399;--bad:#f87171}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 90% -10%,#1b1450 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#052a3a 0,transparent 55%),var(--bg);color:var(--tx);font-family:"Segoe UI",Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:12px 18px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:#0a1020cc;backdrop-filter:blur(10px)}
+.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-size:19px}
+header h1{font-size:16px;margin:0;font-weight:700}header small{display:block;color:var(--mut);font-size:12px;font-weight:400;margin-top:2px}
+.sp{flex:1}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:3px;gap:2px}
+.seg button{border:0;background:none;color:var(--mut);padding:6px 11px;border-radius:8px;font:600 12px inherit;cursor:pointer}
+.seg button.on{background:var(--acc);color:#fff}
+.ghost{background:var(--panel);border:1px solid var(--line);color:var(--tx);border-radius:11px;padding:8px 12px;font:600 12px inherit;cursor:pointer}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:16px;padding:16px;max-width:1200px;width:100%;margin:auto}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;min-height:0}
+.prev{display:flex;flex-direction:column;padding:14px;gap:12px}
+#box{flex:1;min-height:0;display:grid;place-items:center}
+#stage{position:relative;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 20px 50px #0009;border:1px solid var(--line)}
+#stage iframe{position:absolute;top:0;left:0;border:0;transform-origin:top left;background:#000;pointer-events:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:13px;padding:20px;line-height:1.9}
+.bar{display:flex;gap:8px}
+.btn{flex:1;border:0;border-radius:13px;padding:13px;font:700 14px inherit;color:#fff;cursor:pointer;background:linear-gradient(135deg,var(--acc),#5b8cff)}
+.btn.sec{background:var(--panel);border:1px solid var(--line);flex:none;padding:13px 16px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chat{display:flex;flex-direction:column;overflow:hidden}
+#msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.m{max-width:88%;padding:11px 14px;border-radius:16px;line-height:1.85;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.m.u{align-self:flex-start;background:linear-gradient(135deg,var(--acc),#5b8cff);border-end-start-radius:5px}
+.m.a{align-self:flex-end;background:var(--panel2);border:1px solid var(--line);border-end-end-radius:5px}
+.m.a.err{border-color:#7f2a2a;color:#fecaca}
+.m .att{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:12px;background:#0003;border-radius:8px;padding:3px 8px}
+.row{display:flex;align-items:center;gap:10px}
+.spin{width:16px;height:16px;border:2px solid #475569;border-top-color:var(--acc2);border-radius:50%;animation:s 1s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(360deg)}}
+.m a.dl{display:inline-block;margin-top:8px;margin-inline-end:8px;background:var(--ok);color:#06281c;padding:9px 14px;border-radius:11px;font-weight:700;text-decoration:none}
+.m a.lk{color:#93c5fd;font-size:13px}
+.bar2{height:5px;background:#0006;border-radius:5px;margin-top:9px;overflow:hidden}.bar2 i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));width:5%;transition:width .6s}
+.sugg{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px}
+.sugg button{background:var(--panel);border:1px solid var(--line);color:var(--mut);padding:8px 12px;border-radius:20px;font:13px inherit;cursor:pointer}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:0 14px}
+.chip{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px;font-size:12px;white-space:nowrap}
+.chip img{width:30px;height:30px;object-fit:cover;border-radius:7px}.chip b{width:30px;height:30px;display:grid;place-items:center;background:#0004;border-radius:7px;font-size:15px}
+.chip button{border:0;background:none;color:var(--mut);cursor:pointer;font-size:15px}
+.comp{display:flex;align-items:flex-end;gap:8px;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.comp textarea{flex:1;resize:none;max-height:130px;min-height:46px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#0a1020;color:var(--tx);font:15px/1.7 inherit;outline:none}
+.comp textarea:focus{border-color:var(--acc)}
+.ib{width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--tx);font-size:19px;cursor:pointer;flex:none}
+.ib.go{background:linear-gradient(135deg,var(--acc),#5b8cff);border:0}.ib:disabled{opacity:.45}
+@media(max-width:860px){body{height:auto;min-height:100%}main{grid-template-columns:1fr;padding:10px;gap:10px}.chat{min-height:62vh}#msgs{max-height:none}header .seg button{padding:6px 8px}header small{display:none}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🎬</div>
+  <h1>استوديو الفيديو<small>تكلّم مع الذكاء الاصطناعي لينتج لك الفيديو</small></h1>
+  <div class="sp"></div>
+  <div class="seg" id="fmt"><button data-f="9:16" class="on">9:16</button><button data-f="16:9">16:9</button><button data-f="1:1">1:1</button></div>
+  <button class="ghost" id="newBtn" title="مشروع جديد">＋ جديد</button>
+</header>
+<main>
+  <section class="card prev">
+    <div id="box"><div id="stage"><div id="empty">المعاينة ستظهر هنا<br>اكتب فكرة الفيديو في المحادثة</div></div></div>
+    <div class="bar"><button class="btn sec" id="replay" disabled title="إعادة التشغيل">↻</button><button class="btn" id="render" disabled>🎞️ إنتاج فيديو MP4</button></div>
+  </section>
+  <section class="card chat">
+    <div id="msgs"></div>
+    <div class="sugg" id="sugg"></div>
+    <div id="chips"></div>
+    <div class="comp">
+      <input type="file" id="file" accept="image/*,audio/*,video/*" multiple hidden>
+      <button class="ib" id="attach" title="إرفاق صور أو صوت أو فيديو">📎</button>
+      <textarea id="inp" rows="1" maxlength="2000" placeholder="اكتب فكرة الفيديو أو طلب التعديل…"></textarea>
+      <button class="ib go" id="send" title="إرسال">➤</button>
+    </div>
+  </section>
+</main>
 <script>
-const button=document.getElementById('generate'), promptBox=document.getElementById('prompt');
-const progress=document.getElementById('progress'), errorBox=document.getElementById('error');
-const labels={starting:'بدء المهمة',gemini:'إنشاء المشهد',gemini_retry:'إعادة محاولة Gemini',upload:'رفع المشهد',dispatch:'إرسال مهمة الرندر',queued:'في قائمة الانتظار',checkout:'تجهيز الملفات',setup:'تجهيز بيئة التشغيل',install:'تثبيت الأدوات',check:'فحص محرك الفيديو',render:'رندر الفيديو',upload_result:'تجهيز ملف الفيديو',completed:'اكتمل الفيديو',failed:'توقفت المهمة بسبب خطأ'};
-const order=['gemini','upload','queued','checkout','setup','install','check','render','upload_result','completed'];
-let pollTimer=null, clockTimer=null, startedAt=0, currentJob=null, lastStage='starting';
-function elapsedText(){const sec=Math.max(0,Math.floor((Date.now()-startedAt)/1000));return `مرّ ${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;}
-function renderSteps(stage){if(stage==='gemini_retry')stage='gemini';const activeIndex=order.indexOf(stage);document.querySelectorAll('#steps li').forEach(li=>{const s=li.dataset.stage;li.className='';const idx=order.indexOf(s);if(stage==='failed'&&s===lastStage)li.classList.add('failed');else if(stage==='completed'||(idx>=0&&idx<activeIndex))li.classList.add('done');else if(s===stage)li.classList.add('active');});}
-function showState(data){lastStage=data.stage==='gemini_retry'?'gemini':(data.stage||lastStage);document.getElementById('stageTitle').textContent=labels[data.stage]||'جارٍ العمل';document.getElementById('message').textContent=data.message||'جارٍ تنفيذ المهمة…';document.getElementById('elapsed').textContent=elapsedText();renderSteps(data.stage);
- const indicator=document.getElementById('indicator');indicator.className=data.stage==='completed'?'done-icon':data.stage==='failed'?'done-icon':'spinner';indicator.textContent=data.stage==='completed'?'✓':data.stage==='failed'?'!':'';
- const links=document.getElementById('links');links.replaceChildren();if(data.actionsUrl){const a=document.createElement('a');a.href=data.actionsUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent=data.stage==='completed'?'افتح GitHub Actions لتنزيل الفيديو':'افتح سجل المهمة في GitHub Actions';links.appendChild(a);}
- if(data.pollingWarning){const note=document.createElement('p');note.className='small';note.textContent=data.pollingWarning;links.appendChild(note);}
- if(data.stage==='failed'){errorBox.textContent=data.error||data.message||'حدث خطأ أثناء التنفيذ.';button.disabled=false;button.textContent='إعادة المحاولة';stopPolling();}
- if(data.stage==='completed'){button.disabled=false;button.textContent='إنشاء فيديو آخر';stopPolling();}
-}
-function stopPolling(){if(pollTimer)clearInterval(pollTimer);if(clockTimer)clearInterval(clockTimer);pollTimer=null;clockTimer=null;}
-async function poll(){if(!currentJob)return;try{const r=await fetch(`/api/status/${encodeURIComponent(currentJob)}`,{cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);showState(data);if(data.terminal)stopPolling();}catch(e){if(/لم نعثر|HTTP 404/.test(e.message)){errorBox.textContent=e.message;showState({stage:'failed',message:e.message,error:e.message});return;}document.getElementById('message').textContent='الاتصال بالخادم متقطع مؤقتاً؛ سنعاود التحقق تلقائياً. '+e.message;}}
-button.addEventListener('click',async()=>{const prompt=promptBox.value.trim();errorBox.textContent='';if(prompt.length<8){errorBox.textContent='اكتب وصفاً أوضح للفيديو (8 أحرف على الأقل).';return;}stopPolling();button.disabled=true;button.textContent='⏳ جارٍ بدء المهمة…';progress.classList.add('show');startedAt=Date.now();currentJob=null;lastStage='starting';document.getElementById('message').textContent='تم استلام طلبك. جارٍ الاتصال بخدمة الذكاء الاصطناعي…';document.getElementById('elapsed').textContent=elapsedText();document.getElementById('links').replaceChildren();
- try{const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt}),signal:AbortSignal.timeout(60000)});const raw=await r.text();let data;try{data=JSON.parse(raw)}catch{throw new Error('الخادم لم يرد بشكل صحيح (HTTP '+r.status+'). قد يكون نائماً أو متوقفاً في Render؛ انتظر دقيقة وأعد المحاولة.')}if(!r.ok||!data.success)throw new Error(data.error||`HTTP ${r.status}`);currentJob=data.jobId;button.textContent='⏳ الفيديو قيد الإنشاء…';showState({stage:'gemini',message:'استلمنا طلبك. يجري إرسال الطلب إلى Gemini، وسنعرض أي إعادة محاولة أو خطأ بدل الانتظار الصامت…'});pollTimer=setInterval(poll,4000);clockTimer=setInterval(()=>document.getElementById('elapsed').textContent=elapsedText(),1000);poll();}
- catch(e){errorBox.textContent='تعذّر بدء المهمة: '+e.message;button.disabled=false;button.textContent='إعادة المحاولة';}}
-);
-</script></body></html>
+const $=id=>document.getElementById(id);
+const FM={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080]};
+const KEY='avf.v2';
+let st=JSON.parse(localStorage.getItem(KEY)||'null')||{};
+if(!st.sid){st.sid=(crypto.randomUUID?crypto.randomUUID():'s'+Date.now()+Math.random().toString(16).slice(2));st.fmt='9:16';st.html='';}
+let assets=[],busy=false,timers=[];
+const save=()=>localStorage.setItem(KEY,JSON.stringify({sid:st.sid,fmt:st.fmt,html:st.html}));
+const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const icon={image:'🖼️',video:'🎞️',audio:'🎵'};
+
+/* ---- messages ---- */
+function msg(role,text,cls=''){const d=document.createElement('div');d.className='m '+role+' '+cls;d.textContent=text;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
+function working(text){const d=msg('a','');d.innerHTML='<div class="row"><div class="spin"></div><span></span></div><div class="bar2"><i></i></div>';d.querySelector('span').textContent=text;return d}
+function setWork(d,text,pct){d.querySelector('span').textContent=text;if(pct)d.querySelector('i').style.width=pct+'%';$('msgs').scrollTop=1e9}
+function suggestions(){const s=$('sugg');s.innerHTML='';if(st.html||busy)return;['إعلان لمنتج قهوة فاخرة','فيديو تعريفي عن شركتي بألوان زرقاء','تهنئة بعيد ميلاد مع صورة أرفقها'].forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{$('inp').value=t;$('inp').focus()};s.appendChild(b)})}
+
+/* ---- preview ---- */
+function fit(){const [w,h]=FM[st.fmt],box=$('box');const maxH=innerWidth<=860?Math.min(innerHeight*.48,520):Math.max(260,box.clientHeight-4);const W=Math.min(box.clientWidth-4,maxH*w/h);const s=$('stage');s.style.width=W+'px';s.style.height=(W*h/w)+'px';const f=s.querySelector('iframe');if(f){f.style.width=w+'px';f.style.height=h+'px';f.style.transform=`scale(${W/w})`}}
+function preview(){const s=$('stage');s.querySelector('iframe')?.remove();$('empty').style.display=st.html?'none':'grid';$('render').disabled=!st.html||busy;$('replay').disabled=!st.html;if(!st.html){fit();return}
+  const base=`${location.origin}/api/assets/${st.sid}/`;
+  let h=st.html.replace(/(["'(])assets\//g,'$1'+base);
+  h=h.replace(/<\/body>/i,'<script>document.querySelectorAll("video").forEach(v=>{v.muted=true;v.loop=true;v.play&&v.play().catch(()=>{})})<\/script></body>');
+  const f=document.createElement('iframe');f.sandbox='allow-scripts';f.srcdoc=h;s.appendChild(f);fit()}
+addEventListener('resize',fit);
+
+/* ---- polling ---- */
+function track(jobId,bubble,onDone){let t0=Date.now();const iv=setInterval(async()=>{try{
+  const r=await fetch('/api/status/'+jobId,{cache:'no-store'});const d=await r.json().catch(()=>({}));
+  if(r.status===404){clearInterval(iv);onDone({stage:'failed',error:d.error||'فُقدت المهمة.'});return}
+  if(!d.success)return;
+  const s=Math.floor((Date.now()-t0)/1000);setWork(bubble,`${d.message||'جارٍ العمل…'} (${Math.floor(s/60)}:${String(s%60).padStart(2,'0')})`,{gemini:15,gemini_retry:15,upload:20,dispatch:30,queued:35,checkout:42,setup:50,install:60,check:70,render:85,upload_result:95}[d.stage]);
+  if(d.terminal){clearInterval(iv);onDone(d)}}catch{}},2500);timers.push(iv)}
+function lock(v){busy=v;$('send').disabled=v;$('attach').disabled=v;$('render').disabled=v||!st.html;$('inp').disabled=v;if(!v)$('inp').focus();suggestions()}
+
+/* ---- send ---- */
+async function send(){const text=$('inp').value.trim();if(busy)return;if(text.length<2)return;
+  msg('u',text);$('inp').value='';$('inp').style.height='';lock(true);const b=working(st.html?'جارٍ تعديل المشهد…':'جارٍ تصميم المشهد…');
+  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,message:text,html:st.html,format:st.fmt})});
+    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||`الخادم لم يرد بشكل صحيح (HTTP ${r.status}). قد يكون نائمًا؛ انتظر دقيقة وأعد المحاولة.`);
+    track(d.jobId,b,j=>{b.remove();if(j.stage==='scene_ready'){st.html=j.html;save();preview();msg('a',j.message+' يمكنك طلب أي تعديل (ألوان، نص، ترتيب، مدة…) أو إرفاق ملفات، ثم اضغط «إنتاج فيديو MP4» عند الرضا.')}else msg('a','⚠️ '+(j.error||j.message),'err');lock(false)})
+  }catch(e){b.remove();msg('a','⚠️ '+e.message,'err');lock(false)}}
+
+/* ---- render ---- */
+async function render(){if(busy||!st.html)return;lock(true);const b=working('بدء إنتاج الفيديو…');
+  try{const r=await fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:st.sid,html:st.html,format:st.fmt})});
+    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'تعذر بدء الرندر.');
+    track(d.jobId,b,j=>{b.remove();if(j.stage==='completed'){const m=msg('a','🎉 الفيديو جاهز!');const a=document.createElement('a');a.className='dl';a.href='/api/download/'+d.jobId;a.textContent='⬇️ تحميل الفيديو';m.appendChild(document.createElement('br'));m.appendChild(a);if(j.actionsUrl){const l=document.createElement('a');l.className='lk';l.target='_blank';l.rel='noopener';l.href=j.actionsUrl;l.textContent='سجل GitHub';m.appendChild(l)}}
+      else{const m=msg('a','⚠️ '+(j.error||j.message),'err');if(j.actionsUrl){m.appendChild(document.createElement('br'));const l=document.createElement('a');l.className='lk';l.target='_blank';l.rel='noopener';l.href=j.actionsUrl;l.textContent='افتح سجل GitHub لمعرفة السبب';m.appendChild(l)}}lock(false)})
+  }catch(e){b.remove();msg('a','⚠️ '+e.message,'err');lock(false)}}
+
+/* ---- uploads ---- */
+function mediaDuration(f){return new Promise(res=>{if(!/^(audio|video)\//.test(f.type))return res(null);const el=document.createElement(f.type.startsWith('audio')?'audio':'video');el.preload='metadata';el.onloadedmetadata=()=>{res(isFinite(el.duration)?el.duration:null);URL.revokeObjectURL(el.src)};el.onerror=()=>res(null);el.src=URL.createObjectURL(f)})}
+async function upload(files){for(const f of files){if(f.size>40*1024*1024){msg('a','⚠️ «'+f.name+'» أكبر من 40 ميغابايت. اضغطه أو اختصره ثم أعد الرفع.','err');continue}
+  const b=working('رفع '+f.name+'…');try{const dur=await mediaDuration(f);
+    const r=await fetch(`/api/upload?sid=${st.sid}&name=${encodeURIComponent(f.name)}${dur?'&duration='+dur:''}`,{method:'POST',headers:{'x-file-type':f.type||'application/octet-stream','Content-Type':'application/octet-stream'},body:f});
+    const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'فشل الرفع');assets.push(d.asset);chips();b.remove();
+    msg('a',`تم رفع «${f.name}» ${icon[d.asset.kind]}. اطلب مني استخدامه، مثلًا: «ضع هذه الصورة في المشهد الأول» أو «استخدم الصوت كخلفية».`)}
+  catch(e){b.remove();msg('a','⚠️ '+e.message,'err')}}}
+function chips(){const c=$('chips');c.innerHTML='';assets.forEach(a=>{const d=document.createElement('div');d.className='chip';
+  d.innerHTML=(a.kind==='image'?`<img src="/api/assets/${st.sid}/${a.name}" alt="">`:`<b>${icon[a.kind]}</b>`)+`<span>${esc(a.original.slice(0,18))}</span>`;
+  const x=document.createElement('button');x.textContent='✕';x.onclick=async()=>{await fetch(`/api/assets/${st.sid}/${a.name}`,{method:'DELETE'});assets=assets.filter(z=>z!==a);chips()};d.appendChild(x);c.appendChild(d)})}
+
+/* ---- ui ---- */
+$('send').onclick=send;$('render').onclick=render;$('replay').onclick=preview;
+$('attach').onclick=()=>$('file').click();$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';upload(fs)};
+$('inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&innerWidth>860){e.preventDefault();send()}});
+$('inp').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(130,e.target.scrollHeight)+'px'});
+document.querySelectorAll('#fmt button').forEach(b=>b.onclick=()=>{st.fmt=b.dataset.f;document.querySelectorAll('#fmt button').forEach(x=>x.classList.toggle('on',x===b));save();preview();if(st.html)msg('a','غيّرت نسبة العرض. اكتب «طبّق التصميم على النسبة الجديدة» ليُعاد ضبط المشهد.')});
+$('newBtn').onclick=()=>{if(busy||!confirm('بدء مشروع جديد؟ سيُمسح المشهد الحالي والملفات المرفوعة.'))return;localStorage.removeItem(KEY);location.reload()};
+(async()=>{document.querySelectorAll('#fmt button').forEach(x=>x.classList.toggle('on',x.dataset.f===st.fmt));
+  msg('a','أهلًا! 👋 صِف لي الفيديو الذي تريده وسأصمّم لك مشهدًا فورًا. يمكنك إرفاق صور أو مقاطع صوتية أو فيديو بزر 📎، وبعدها اطلب أي تعديل حتى يعجبك، ثم اضغط «إنتاج فيديو MP4».');
+  try{const r=await fetch('/api/session/'+st.sid);const d=await r.json();if(d.success){assets=d.assets;chips()}}catch{}
+  save();preview();suggestions()})();
+</script>
+</body>
+</html>
