@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  
+  body {
+    background-color: #0d0e15;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    overflow: hidden;
+  }
+
+  #root {
+    width: 1080px;
+    height: 1920px;
+    position: relative;
+    background: linear-gradient(135deg, #0b0c10 0%, #1f2833 50%, #0b0c10 100%);
+    overflow: hidden;
+    color: #ffffff;
+  }
+
+  /* Glowing background Orbs */
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.5;
+  }
+  .orb-1 {
+    width: 600px;
+    height: 600px;
+    background: #66fcf1;
+    top: -100px;
+    right: -100px;
+    animation: orbMove1 20s ease-in-out 1 both;
+  }
+  .orb-2 {
+    width: 700px;
+    height: 700px;
+    background: #45a29e;
+    bottom: -150px;
+    left: -150px;
+    animation: orbMove2 20s ease-in-out 1 both;
+  }
+
+  @keyframes orbMove1 {
+    0% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(-100px, 150px) scale(1.2); }
+    100% { transform: translate(0, 0) scale(1); }
+  }
+  @keyframes orbMove2 {
+    0% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(120px, -100px) scale(1.1); }
+    100% { transform: translate(0, 0) scale(1); }
+  }
+
+  /* Grid overlay for tech vibe */
+  .grid-overlay {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background-image: linear-gradient(rgba(102, 252, 241, 0.05) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(102, 252, 241, 0.05) 1px, transparent 1px);
+    background-size: 60px 60px;
+    z-index: 1;
+  }
+
+  /* Container for elements */
+  .content-container {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 80px;
+    text-align: center;
+  }
+
+  /* Top Tagline */
+  .tagline {
+    font-size: 36px;
+    color: #66fcf1;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    background: rgba(102, 252, 241, 0.1);
+    border: 2px solid #66fcf1;
+    padding: 12px 36px;
+    border-radius: 50px;
+    margin-bottom: 40px;
+    opacity: 0;
+    transform: translateY(-50px);
+    animation: fadeInDown 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.5s 1 both;
+  }
+
+  /* Main Heading */
+  .main-title {
+    font-size: 80px;
+    font-weight: 900;
+    line-height: 1.2;
+    margin-bottom: 30px;
+    opacity: 0;
+    transform: scale(0.8);
+    animation: zoomIn 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) 1.2s 1 both;
+  }
+  .main-title span {
+    color: #66fcf1;
+    display: block;
+    font-size: 95px;
+  }
+
+  /* Demo Frame Card */
+  .demo-card {
+    width: 850px;
+    height: 480px;
+    background: rgba(31, 40, 51, 0.6);
+    border: 2px solid rgba(102, 252, 241, 0.3);
+    border-radius: 24px;
+    backdrop-filter: blur(15px);
+    margin: 40px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    opacity: 0;
+    transform: translateY(60px);
+    animation: fadeInUp 1s cubic-bezier(0.2, 0.8, 0.2, 1) 2s 1 both;
+  }
+
+  /* Countdown Progress inside Demo Frame */
+  .timer-ring {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: 8px solid rgba(255, 255, 255, 0.1);
+    border-top: 8px solid #66fcf1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 50px;
+    font-weight: bold;
+    color: #66fcf1;
+    margin-bottom: 20px;
+    animation: spinRing 5s linear 1 both;
+  }
+
+  .demo-label {
+    font-size: 32px;
+    color: #c5c6c7;
+  }
+
+  /* Progress Bar Container */
+  .progress-wrapper {
+    width: 600px;
+    height: 16px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    margin-top: 30px;
+    overflow: hidden;
+    position: relative;
+  }
+  .progress-bar {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #45a29e, #66fcf1);
+    border-radius: 8px;
+    animation: fillProgress 5s linear 3.5s 1 both;
+  }
+
+  /* Subtitle Text Sequence */
+  .seq-text {
+    font-size: 42px;
+    color: #ffffff;
+    margin-top: 40px;
+    height: 60px;
+    font-weight: 600;
+  }
+
+  .text-1 {
+    opacity: 0;
+    animation: textSeq1 4s linear 3s 1 both;
+  }
+  .text-2 {
+    opacity: 0;
+    animation: textSeq2 4s linear 8.5s 1 both;
+  }
+  .text-3 {
+    opacity: 0;
+    animation: textSeq3 7s linear 13s 1 both;
+  }
+
+  /* CTA Button */
+  .cta-btn {
+    margin-top: 60px;
+    padding: 24px 70px;
+    font-size: 40px;
+    font-weight: bold;
+    color: #0b0c10;
+    background: #66fcf1;
+    border: none;
+    border-radius: 60px;
+    box-shadow: 0 10px 30px rgba(102, 252, 241, 0.4);
+    opacity: 0;
+    transform: scale(0.5);
+    animation: popIn 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) 14s 1 both;
+  }
+
+  /* Keyframe Animations */
+  @keyframes fadeInDown {
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeInUp {
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes zoomIn {
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes popIn {
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes fillProgress {
+    0% { width: 0%; }
+    100% { width: 100%; }
+  }
+
+  @keyframes spinRing {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  @keyframes textSeq1 {
+    0% { opacity: 0; transform: translateY(20px); }
+    15% { opacity: 1; transform: translateY(0); }
+    85% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-20px); }
+  }
+  @keyframes textSeq2 {
+    0% { opacity: 0; transform: translateY(20px); }
+    15% { opacity: 1; transform: translateY(0); }
+    85% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-20px); }
+  }
+  @keyframes textSeq3 {
+    0% { opacity: 0; transform: translateY(20px); }
+    15% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<div id="root" 
+     data-composition-id="main" 
+     data-no-timeline 
+     data-start="0" 
+     data-duration="20" 
+     data-width="1080" 
+     data-height="1920">
+  
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="grid-overlay"></div>
+
+  <div class="content-container">
+    <div class="tagline">معاينة سريعة</div>
+    
+    <h1 class="main-title">
+      مقطع تجريبي
+      <span>٥ ثوانٍ فقط!</span>
+    </h1>
+
+    <div class="demo-card">
+      <div class="timer-ring">5s</div>
+      <div class="demo-label">جودة عالية واستعراض سريع</div>
+      <div class="progress-wrapper">
+        <div class="progress-bar"></div>
+      </div>
+    </div>
+
+    <div class="seq-text text-1">ابدأ باختبار أفكارك فوراً...</div>
+    <div class="seq-text text-2" style="margin-top: -60px;">تصميم احترافي بجودة عالية...</div>
+    <div class="seq-text text-3" style="margin-top: -60px;">جاهز للعرض الآن!</div>
+
+    <div class="cta-btn">اشترك الآن</div>
+  </div>
+</div>
+
+</body>
+</html>

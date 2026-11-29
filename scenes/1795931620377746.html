@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>PROJECT: THE LAST LIGHT</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  
+  body {
+    background-color: #000;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #root {
+    position: relative;
+    width: 1080px;
+    height: 1920px;
+    background-color: #030712;
+    overflow: hidden;
+    color: #fff;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  /* Audio Visualizer / Cyber Overlay */
+  .hud-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 100;
+    pointer-events: none;
+    box-shadow: inset 0 0 100px rgba(0, 191, 255, 0.15);
+  }
+
+  .hud-grid {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background-image: 
+      linear-gradient(to right, rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .cinematic-bars {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 90;
+    pointer-events: none;
+  }
+  .cinematic-bars::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 140px;
+    background: #000;
+  }
+  .cinematic-bars::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 140px;
+    background: #000;
+  }
+
+  /* Audio Status & SFX Cues Display */
+  .sfx-indicator {
+    position: absolute;
+    bottom: 160px;
+    right: 50px;
+    background: rgba(5, 15, 30, 0.75);
+    border: 1px solid rgba(0, 229, 255, 0.4);
+    border-right: 4px solid #00e5ff;
+    padding: 12px 24px;
+    border-radius: 4px;
+    font-size: 20px;
+    letter-spacing: 1px;
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 0 20px rgba(0, 229, 255, 0.2);
+    opacity: 0;
+    animation: sfxTrack 20s linear forwards;
+  }
+
+  @keyframes sfxTrack {
+    0% { opacity: 0; transform: translateY(10px); }
+    1% { opacity: 1; transform: translateY(0); }
+    4% { opacity: 1; }
+    5% { opacity: 0; }
+    
+    20% { opacity: 0; transform: translateY(10px); }
+    21% { opacity: 1; transform: translateY(0); }
+    24% { opacity: 1; }
+    25% { opacity: 0; }
+
+    40% { opacity: 0; transform: translateY(10px); }
+    41% { opacity: 1; transform: translateY(0); }
+    44% { opacity: 1; }
+    45% { opacity: 0; }
+
+    60% { opacity: 0; transform: translateY(10px); }
+    61% { opacity: 1; transform: translateY(0); }
+    74% { opacity: 1; }
+    75% { opacity: 0; }
+
+    100% { opacity: 0; }
+  }
+
+  .sfx-text::after {
+    content: "مطر واقعي | محرك عميق";
+    animation: sfxTextChange 20s steps(1) forwards;
+  }
+
+  @keyframes sfxTextChange {
+    0% { content: "🔊 SFX: مطر واقعي + محرك V8 عميق"; }
+    25% { content: "⚡ SFX: احتكاك الإطارات + Whoosh سريع"; }
+    50% { content: "💥 SFX: شحن طاقة + قفزة Slow Motion"; }
+    75% { content: "🎵 MUSIC: ذروة موسيقية + هبوط سينمائي"; }
+  }
+
+  /* Rain effect */
+  .rain-container {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    z-index: 30;
+    pointer-events: none;
+    opacity: 0.6;
+  }
+  .drop {
+    position: absolute;
+    background: linear-gradient(to bottom, transparent, rgba(0, 229, 255, 0.7));
+    width: 2px;
+    height: 80px;
+    animation: rainFall 0.8s linear infinite;
+  }
+  @keyframes rainFall {
+    0% { transform: translateY(-100px) skewX(-10deg); }
+    100% { transform: translateY(2000px) skewX(-10deg); }
+  }
+
+  /* SCENE CONTAINERS */
+  .scene {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    top: 0;
+    left: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* SCENE 1: DISCOVERY (0 - 5s) */
+  #scene1 {
+    animation: scene1Anim 5s linear forwards;
+  }
+  @keyframes scene1Anim {
+    0% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  .city-bg-1 {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 50% 30%, #0c2038 0%, #020611 80%);
+    animation: cameraZoom1 5s ease-out forwards;
+  }
+  @keyframes cameraZoom1 {
+    0% { transform: scale(1.3) translateY(-100px); }
+    100% { transform: scale(1.0) translateY(0px); }
+  }
+
+  .building {
+    position: absolute;
+    background: linear-gradient(to bottom, #0f172a, #020617);
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    box-shadow: 0 0 15px rgba(0, 150, 255, 0.1);
+  }
+  .b1 { left: 50px; top: 200px; width: 180px; height: 1200px; }
+  .b2 { left: 260px; top: 100px; width: 220px; height: 1400px; }
+  .b3 { right: 80px; top: 150px; width: 200px; height: 1300px; }
+  .b4 { right: 300px; top: 250px; width: 160px; height: 1100px; }
+
+  .neon-line {
+    position: absolute;
+    background: #00f0ff;
+    box-shadow: 0 0 15px #00f0ff, 0 0 30px #00f0ff;
+  }
+
+  .road-1 {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 600px;
+    height: 1000px;
+    background: #050b14;
+    perspective: 600px;
+    border-left: 2px solid rgba(0, 240, 255, 0.3);
+    border-right: 2px solid rgba(0, 240, 255, 0.3);
+  }
+
+  .road-wet-reflection {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(to bottom, transparent, rgba(0, 229, 255, 0.15), transparent);
+    animation: wetGlow 2s ease-in-out infinite alternate;
+  }
+  @keyframes wetGlow {
+    0% { opacity: 0.3; }
+    100% { opacity: 0.8; }
+  }
+
+  /* Futuristic Car (Scene 1) */
+  .car-s1 {
+    position: absolute;
+    bottom: 250px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.6);
+    width: 240px;
+    height: 110px;
+    animation: carDrive1 5s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  }
+  @keyframes carDrive1 {
+    0% { transform: translateX(-50%) translateY(300px) scale(0.2); }
+    100% { transform: translateX(-50%) translateY(-80px) scale(0.8); }
+  }
+
+  .car-body {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #1e293b, #0f172a, #020617);
+    border-radius: 40px 40px 15px 15px;
+    border: 2px solid #00f0ff;
+    box-shadow: 0 0 25px rgba(0, 240, 255, 0.5), inset 0 0 15px rgba(255, 255, 255, 0.2);
+  }
+  .car-cockpit {
+    position: absolute;
+    top: 20px;
+    left: 40px;
+    width: 160px;
+    height: 45px;
+    background: rgba(0, 240, 255, 0.25);
+    border-radius: 20px 20px 5px 5px;
+    border: 1px solid #00f0ff;
+    backdrop-filter: blur(4px);
+  }
+  .car-taillight {
+    position: absolute;
+    bottom: 8px;
+    width: 70px;
+    height: 8px;
+    background: #ff0055;
+    box-shadow: 0 0 15px #ff0055, 0 0 30px #ff0055;
+    border-radius: 4px;
+  }
+  .tl-left { left: 15px; }
+  .tl-right { right: 15px; }
+
+  /* Title Card / Intro Text Overlay */
+  .scene-title {
+    position: absolute;
+    top: 220px;
+    width: 100%;
+    text-align: center;
+    z-index: 80;
+  }
+  .title-main {
+    font-size: 56px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    background: linear-gradient(to bottom, #ffffff, #88d6ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 30px rgba(0, 240, 255, 0.6);
+    animation: titleFadeIn 2s ease-out forwards;
+  }
+  .title-sub {
+    font-size: 24px;
+    color: #00e5ff;
+    letter-spacing: 6px;
+    margin-top: 10px;
+    text-transform: uppercase;
+    opacity: 0;
+    animation: titleFadeIn 2s 0.5s ease-out forwards;
+  }
+  @keyframes titleFadeIn {
+    0% { opacity: 0; transform: translateY(-20px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+
+
+  /* SCENE 2: THE CHASE (5 - 10s) */
+  #scene2 {
+    animation: scene2Anim 5s 5s linear forwards;
+  }
+  @keyframes scene2Anim {
+    0% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  .speed-lines {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(0, 240, 255, 0.08) 50px, rgba(0, 240, 255, 0.08) 53px);
+    animation: speedMotion 0.2s linear infinite;
+  }
+  @keyframes speedMotion {
+    0% { transform: translateY(-100px); }
+    100% { transform: translateY(100px); }
+  }
+
+  .car-side-view {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-5deg);
+    width: 700px;
+    height: 220px;
+    animation: driftAction 5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+  }
+  @keyframes driftAction {
+    0% { transform: translate(-120%, -30%) rotate(-15deg) scale(0.8); }
+    30% { transform: translate(-50%, -50%) rotate(3deg) scale(1.1); }
+    70% { transform: translate(-45%, -52%) rotate(-2deg) scale(1.15); }
+    100% { transform: translate(60%, -70%) rotate(10deg) scale(1.3); }
+  }
+
+  .side-body {
+    position: absolute;
+    width: 100%;
+    height: 100px;
+    bottom: 40px;
+    background: linear-gradient(to right, #091322, #1e293b, #020617);
+    border-radius: 80px 200px 20px 30px;
+    border-top: 3px solid #00f0ff;
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.4);
+  }
+  .side-wheel {
+    position: absolute;
+    bottom: 10px;
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #00f0ff 20%, #0f172a 60%, #000 80%);
+    border: 6px solid #00f0ff;
+    box-shadow: 0 0 20px #00f0ff;
+    animation: wheelSpin 0.3s linear infinite;
+  }
+  .wheel-left { left: 100px; }
+  .wheel-right { right: 120px; }
+  @keyframes wheelSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  .water-spray {
+    position: absolute;
+    bottom: 20px;
+    left: 80px;
+    width: 500px;
+    height: 60px;
+    background: radial-gradient(ellipse, rgba(0, 240, 255, 0.6) 0%, transparent 70%);
+    filter: blur(10px);
+    animation: sprayPulse 0.2s ease-in-out infinite alternate;
+  }
+  @keyframes sprayPulse {
+    0% { transform: scaleY(0.8) skewX(-20deg); }
+    100% { transform: scaleY(1.3) skewX(-30deg); }
+  }
+
+  /* Camera Whoosh Transition Effect */
+  .whoosh-flash {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle, rgba(0, 240, 255, 0.8) 0%, transparent 80%);
+    opacity: 0;
+    animation: whooshAnim 5s linear forwards;
+  }
+  @keyframes whooshAnim {
+    0% { opacity: 0; }
+    28% { opacity: 0; }
+    30% { opacity: 0.8; }
+    33% { opacity: 0; }
+    100% { opacity: 0; }
+  }
+
+
+  /* SCENE 3: CRITICAL MOMENT / BARRIER JUMP (10 - 15s) */
+  #scene3 {
+    animation: scene3Anim 5s 10s linear forwards;
+  }
+  @keyframes scene3Anim {
+    0% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  .laser-barrier {
+    position: absolute;
+    top: 600px;
+    left: 0;
+    width: 100%;
+    height: 180px;
+    background: linear-gradient(to bottom, rgba(255, 0, 85, 0.8), rgba(255, 0, 85, 0.2));
+    border-top: 4px solid #ff0055;
+    border-bottom: 4px solid #ff0055;
+    box-shadow: 0 0 50px #ff0055, inset 0 0 30px #ff0055;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 36px;
+    font-weight: bold;
+    color: #fff;
+    letter-spacing: 8px;
+    text-shadow: 0 0 20px #ff0055;
+    animation: barrierPulse 0.5s ease-in-out infinite alternate;
+  }
+  @keyframes barrierPulse {
+    0% { opacity: 0.8; box-shadow: 0 0 30px #ff0055; }
+    100% { opacity: 1; box-shadow: 0 0 70px #ff0055, 0 0 100px #ff0055; }
+  }
+
+  /* Driver Close Up UI */
+  .driver-hud {
+    position: absolute;
+    top: 250px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 800px;
+    height: 320px;
+    border: 2px solid rgba(0, 240, 255, 0.5);
+    background: rgba(2, 6, 23, 0.85);
+    border-radius: 12px;
+    padding: 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 0 40px rgba(0, 240, 255, 0.2);
+  }
+  .driver-btn {
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #00f0ff 0%, #005580 70%, #002233 100%);
+    border: 4px solid #fff;
+    box-shadow: 0 0 30px #00f0ff, 0 0 60px #00f0ff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 28px;
+    font-weight: bold;
+    color: #fff;
+    text-shadow: 0 0 10px #000;
+    animation: btnActivate 5s linear forwards;
+  }
+  @keyframes btnActivate {
+    0% { transform: scale(0.9); }
+    15% { transform: scale(1.1); box-shadow: 0 0 80px #00f0ff, 0 0 120px #00f0ff; }
+    30% { transform: scale(1); }
+    100% { transform: scale(1); }
+  }
+
+  /* Jumping Car in Slow Motion */
+  .car-jump-container {
+    position: absolute;
+    bottom: 300px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 500px;
+    height: 300px;
+    animation: slowMotionJump 5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  }
+  @keyframes slowMotionJump {
+    0% { transform: translateX(-50%) translateY(400px) scale(0.6) rotate(0deg); }
+    30% { transform: translateX(-50%) translateY(100px) scale(0.9) rotate(-15deg); }
+    60% { transform: translateX(-50%) translateY(-250px) scale(1.2) rotate(5deg); }
+    100% { transform: translateX(-50%) translateY(-500px) scale(0.5) rotate(12deg); }
+  }
+
+  .car-energy-aura {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0, 240, 255, 0.8) 0%, rgba(0, 150, 255, 0.3) 50%, transparent 80%);
+    filter: blur(15px);
+    animation: auraGlow 0.4s ease-in-out infinite alternate;
+  }
+  @keyframes auraGlow {
+    0% { transform: scale(1); opacity: 0.6; }
+    100% { transform: scale(1.3); opacity: 1; }
+  }
+
+
+  /* SCENE 4: SPECTACULAR FINALE (15 - 20s) */
+  #scene4 {
+    animation: scene4Anim 5s 15s linear forwards;
+  }
+  @keyframes scene4Anim {
+    0% { opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { opacity: 1; }
+  }
+
+  .city-horizon {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(ellipse at 50% 80%, #0f2b48 0%, #020617 90%);
+  }
+
+  .car-landing {
+    position: absolute;
+    bottom: 400px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 200px;
+    height: 90px;
+    animation: carDisappear 5s cubic-bezier(0.1, 0.7, 0.1, 1) forwards;
+  }
+  @keyframes carDisappear {
+    0% { transform: translateX(-50%) translateY(-200px) scale(1.4); opacity: 1; }
+    20% { transform: translateX(-50%) translateY(50px) scale(0.9); opacity: 1; }
+    70% { transform: translateX(-50%) translateY(120px) scale(0.2); opacity: 0.8; }
+    100% { transform: translateX(-50%) translateY(150px) scale(0.01); opacity: 0; }
+  }
+
+  .impact-ripple {
+    position: absolute;
+    bottom: 330px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 400px;
+    height: 100px;
+    border-radius: 50%;
+    border: 4px solid #00f0ff;
+    box-shadow: 0 0 40px #00f0ff;
+    opacity: 0;
+    animation: rippleEffect 1.5s 0.8s ease-out forwards;
+  }
+  @keyframes rippleEffect {
+    0% { transform: translateX(-50%) scale(0.1); opacity: 1; }
+    100% { transform: translateX(-50%) scale(2.5); opacity: 0; }
+  }
+
+  /* Outro & Credits */
+  .outro-card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(2, 6, 23, 0.92);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 110;
+    opacity: 0;
+    animation: outroFadeIn 2s 2.5s ease-out forwards;
+  }
+  @keyframes outroFadeIn {
+    0% { opacity: 0; transform: scale(1.05); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  .outro-title {
+    font-size: 64px;
+    font-weight: 900;
+    color: #fff;
+    letter-spacing: 6px;
+    text-shadow: 0 0 30px #00f0ff, 0 0 60px #00f0ff;
+    margin-bottom: 15px;
+    text-align: center;
+  }
+  .outro-sub {
+    font-size: 28px;
+    color: #00e5ff;
+    letter-spacing: 8px;
+    margin-bottom: 40px;
+  }
+  .outro-badge {
+    padding: 12px 36px;
+    border: 2px solid #00f0ff;
+    border-radius: 30px;
+    font-size: 22px;
+    color: #fff;
+    background: rgba(0, 240, 255, 0.1);
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+  }
+
+  /* Cinematic Fade Out To Black */
+  .fade-to-black {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    animation: finalFade 20s linear forwards;
+  }
+  @keyframes finalFade {
+    0% { opacity: 0; }
+    95% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="20" data-width="1080" data-height="1920">
+
+  <!-- HUD overlay & cinematic letterbox -->
+  <div class="hud-overlay">
+    <div class="hud-grid"></div>
+  </div>
+  <div class="cinematic-bars"></div>
+
+  <!-- SFX / Audio Action Visualizer -->
+  <div class="sfx-indicator">
+    <div class="sfx-text"></div>
+  </div>
+
+  <!-- Dynamic Rain Effect -->
+  <div class="rain-container">
+    <div class="drop" style="left: 10%; animation-delay: 0.1s;"></div>
+    <div class="drop" style="left: 25%; animation-delay: 0.4s;"></div>
+    <div class="drop" style="left: 40%; animation-delay: 0.2s;"></div>
+    <div class="drop" style="left: 55%; animation-delay: 0.6s;"></div>
+    <div class="drop" style="left: 70%; animation-delay: 0.3s;"></div>
+    <div class="drop" style="left: 85%; animation-delay: 0.5s;"></div>
+  </div>
+
+  <!-- ==================== SCENE 1: DISCOVERY (0 - 5s) ==================== -->
+  <div id="scene1" class="scene">
+    <div class="city-bg-1">
+      <div class="building b1"><div class="neon-line" style="top:20%; left:0; width:100%; height:2px;"></div></div>
+      <div class="building b2"><div class="neon-line" style="top:40%; right:0; width:3px; height:60%;"></div></div>
+      <div class="building b3"><div class="neon-line" style="top:15%; left:0; width:100%; height:2px;"></div></div>
+      <div class="building b4"></div>
+    </div>
+
+    <div class="road-1">
+      <div class="road-wet-reflection"></div>
+    </div>
+
+    <div class="car-s1">
+      <div class="car-body">
+        <div class="car-cockpit"></div>
+        <div class="car-taillight tl-left"></div>
+        <div class="car-taillight tl-right"></div>
+      </div>
+    </div>
+
+    <div class="scene-title">
+      <div class="title-main">مشروع: الضوء الأخير</div>
+      <div class="title-sub">PROJECT: THE LAST LIGHT</div>
+    </div>
+  </div>
+
+  <!-- ==================== SCENE 2: THE CHASE (5 - 10s) ==================== -->
+  <div id="scene2" class="scene">
+    <div class="speed-lines"></div>
+    <div class="whoosh-flash"></div>
+
+    <div class="car-side-view">
+      <div class="side-body"></div>
+      <div class="side-wheel wheel-left"></div>
+      <div class="side-wheel wheel-right"></div>
+      <div class="water-spray"></div>
+    </div>
+
+    <div style="position: absolute; top: 200px; width: 100%; text-align: center; font-size: 32px; color: #00e5ff; letter-spacing: 4px; font-weight: bold; text-shadow: 0 0 15px #00e5ff;">
+      المطاردة - HIGH SPEED CHASE
+    </div>
+  </div>
+
+  <!-- ==================== SCENE 3: CRITICAL MOMENT (10 - 15s) ==================== -->
+  <div id="scene3" class="scene">
+    <div class="laser-barrier">
+      ⚠️ تحذير: طريق مغلق - DANGER BARRIER
+    </div>
+
+    <!-- HUD Driver Trigger -->
+    <div class="driver-hud">
+      <div style="text-align: right;">
+        <div style="font-size: 28px; color: #00e5ff; font-weight: bold; margin-bottom: 8px;">تنشيط دفعة الطائرات</div>
+        <div style="font-size: 18px; color: #a5f3fc;">NITRO THRUSTERS: READY</div>
+      </div>
+      <div class="driver-btn">
+        BOOST
+      </div>
+    </div>
+
+    <!-- Car Jump -->
+    <div class="car-jump-container">
+      <div class="car-energy-aura"></div>
+      <div class="car-body" style="transform: scale(1.2);">
+        <div class="car-cockpit"></div>
+        <div class="car-taillight tl-left" style="background:#00f0ff; box-shadow:0 0 20px #00f0ff;"></div>
+        <div class="car-taillight tl-right" style="background:#00f0ff; box-shadow:0 0 20px #00f0ff;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCENE 4: SPECTACULAR FINALE (15 - 20s) ==================== -->
+  <div id="scene4" class="scene">
+    <div class="city-horizon">
+      <div class="building b1" style="height: 800px; top: 400px;"></div>
+      <div class="building b2" style="height: 1000px; top: 200px;"></div>
+      <div class="building b3" style="height: 900px; top: 300px;"></div>
+    </div>
+
+    <div class="impact-ripple"></div>
+
+    <div class="car-landing">
+      <div class="car-body">
+        <div class="car-cockpit"></div>
+        <div class="car-taillight tl-left"></div>
+        <div class="car-taillight tl-right"></div>
+      </div>
+    </div>
+
+    <!-- Final Outro Overlay Card -->
+    <div class="outro-card">
+      <div class="outro-title">مشروع: الضوء الأخير</div>
+      <div class="outro-sub">PROJECT: THE LAST LIGHT</div>
+      <div class="outro-badge">قريباً في السينما - CINEMATIC EXPERIENCE</div>
+    </div>
+  </div>
+
+  <!-- Fade To Black Overlay -->
+  <div class="fade-to-black"></div>
+
+</div>
+
+</body>
+</html>
